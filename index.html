@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
-<meta name="app-build" content="2026.12.11-2">
+<meta name="app-build" content="2026.12.11-3">
 <meta name="theme-color" content="#0A0C0B">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -102,10 +102,12 @@ video.pv{width:100%;border-radius:var(--r-sm);background:#000;max-height:46vh}
  h1{font-size:22px}
  .split{grid-template-columns:minmax(0,1fr)}
  .stage canvas{max-height:52vh}
- #bnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;bottom:0;left:0;right:0;z-index:20;background:var(--panel);border-top:1px solid var(--line);padding:6px 6px calc(6px + var(--sab))}
+ #bnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;bottom:0;left:0;right:0;z-index:20;background:var(--panel);border-top:1px solid var(--line);padding:6px 6px calc(6px + var(--sab))}
  #bnav button{display:flex;flex-direction:column;align-items:center;gap:3px;border:0;background:none;color:var(--dim);font-size:11px;padding:6px 0;cursor:pointer;min-width:0}
  #bnav button svg{width:22px;height:22px}
  #bnav button.on{color:var(--accent)}
+ #bnav .mid i{display:flex;align-items:center;justify-content:center;width:52px;height:52px;margin-top:-26px;border-radius:14px;transform:rotate(45deg);background:var(--accent);color:var(--accent-ink);box-shadow:0 8px 24px rgba(var(--acc-rgb),.35)}
+ #bnav .mid i svg{transform:rotate(-45deg)}
  #bnav .bl{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .f input,.f textarea,.f select{font-size:16px!important}
 }
@@ -119,6 +121,7 @@ video.pv{width:100%;border-radius:var(--r-sm);background:#000;max-height:46vh}
 <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor"/></symbol>
 <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
 <symbol id="i-set" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+<symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="7" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6" cy="17" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 8.5L20 18M8.5 15.5L20 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
 <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></symbol>
 <symbol id="i-save" viewBox="0 0 24 24"><path d="M6 4h10l3 3v13H5V4z M8 4v5h7V4 M8 20v-6h8v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
@@ -131,9 +134,10 @@ video.pv{width:100%;border-radius:var(--r-sm);background:#000;max-height:46vh}
  <div class="brand"><svg width="38" height="38" style="color:var(--accent)"><use href="#i-logo"/></svg><div><b>عين</b><br><span>ستوديو صناعة المحتوى</span></div></div>
  <nav class="nav" id="nav">
   <button data-go="posts" class="on"><span class="n num">01</span><svg><use href="#i-post"/></svg>البوستات والستوريات</button>
-  <button data-go="video"><span class="n num">02</span><svg><use href="#i-video"/></svg>صانع الفيديو</button>
-  <button data-go="pod"><span class="n num">03</span><svg><use href="#i-mic"/></svg>البودكاست</button>
-  <button data-go="set"><span class="n num">04</span><svg><use href="#i-set"/></svg>الإعدادات</button>
+  <button data-go="edit"><span class="n num">02</span><svg><use href="#i-cut"/></svg>المحرر</button>
+  <button data-go="video"><span class="n num">03</span><svg><use href="#i-video"/></svg>قوالب الموشن</button>
+  <button data-go="pod"><span class="n num">04</span><svg><use href="#i-mic"/></svg>البودكاست</button>
+  <button data-go="set"><span class="n num">05</span><svg><use href="#i-set"/></svg>الإعدادات</button>
  </nav>
  <button class="btn g" id="modeSide">تبديل الوضع</button>
  <div class="side-foot">تصميم وبرمجة <b>علي مالك</b></div>
@@ -166,10 +170,13 @@ video.pv{width:100%;border-radius:var(--r-sm);background:#000;max-height:46vh}
  <div class="card" style="margin-top:20px"><h2>مكتبتي</h2><div class="lib" id="lib"></div></div>
 </section>
 
+<!-- ================= EDITOR ================= -->
+<section class="page" id="p-edit"></section>
+
 <!-- ================= VIDEO ================= -->
 <section class="page" id="p-video">
- <div class="eyebrow"><span class="num">02</span> · الموشن</div>
- <h1>صانع الفيديو</h1>
+ <div class="eyebrow"><span class="num">03</span> · الموشن</div>
+ <h1>قوالب الموشن</h1>
  <div class="split">
   <div>
    <div class="stage"><canvas id="vc" width="1080" height="1920"></canvas></div>
@@ -193,7 +200,7 @@ video.pv{width:100%;border-radius:var(--r-sm);background:#000;max-height:46vh}
 
 <!-- ================= PODCAST ================= -->
 <section class="page" id="p-pod">
- <div class="eyebrow"><span class="num">03</span> · المقاطع</div>
+ <div class="eyebrow"><span class="num">04</span> · المقاطع</div>
  <h1>البودكاست</h1>
  <div class="split">
   <div class="card br">
@@ -234,7 +241,7 @@ video.pv{width:100%;border-radius:var(--r-sm);background:#000;max-height:46vh}
 
 <!-- ================= SETTINGS ================= -->
 <section class="page" id="p-set">
- <div class="eyebrow"><span class="num">04</span> · الضبط</div>
+ <div class="eyebrow"><span class="num">05</span> · الضبط</div>
  <h1>الإعدادات</h1>
  <div class="split" style="grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))">
   <div class="card br">
@@ -257,7 +264,8 @@ video.pv{width:100%;border-radius:var(--r-sm);background:#000;max-height:46vh}
 
 <nav id="bnav">
  <button data-go="posts" class="on"><svg><use href="#i-post"/></svg><span class="bl">التصاميم</span></button>
- <button data-go="video"><svg><use href="#i-video"/></svg><span class="bl">الفيديو</span></button>
+ <button data-go="video"><svg><use href="#i-video"/></svg><span class="bl">القوالب</span></button>
+ <button data-go="edit" class="mid" aria-label="المحرر"><i><svg><use href="#i-cut"/></svg></i><span class="bl">المحرر</span></button>
  <button data-go="pod"><svg><use href="#i-mic"/></svg><span class="bl">البودكاست</span></button>
  <button data-go="set"><svg><use href="#i-set"/></svg><span class="bl">الإعدادات</span></button>
 </nav>
@@ -279,7 +287,7 @@ const fmtT=s=>{s=Math.max(0,s);const m=Math.floor(s/60),x=(s%60).toFixed(1);retu
 
 /* ---------- navigation ---------- */
 function go(p){$$('.page').forEach(e=>e.classList.toggle('on',e.id==='p-'+p));$$('[data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===p));
- if(p!=='video')vStop();window.scrollTo(0,0);if(p==='posts')drawPost();if(p==='video')drawVideoAt(vT)}
+ if(p!=='video')vStop();if(p==='edit'&&window.EIN_EDITOR)EIN_EDITOR.init();else if(window.EIN_EDITOR&&EIN_EDITOR.pause)EIN_EDITOR.pause();window.scrollTo(0,0);if(p==='posts')drawPost();if(p==='video')drawVideoAt(vT)}
 $$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
 function toggleMode(){const m=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=m;try{localStorage.setItem('ein_mode',m)}catch(e){}}
 $('#modeSide').onclick=toggleMode;$('#modeTop').onclick=toggleMode;
@@ -541,11 +549,12 @@ ${$('#yFocus').value.trim()?'- ركز على: '+$('#yFocus').value.trim():''}
 function renderClips(){const el=$('#yClips');if(!yClips.length){el.innerHTML='<div class="empty">ماكو مقاطع لحد الآن.</div>';updatePodBtns();return}
  el.innerHTML=yClips.map((c,i)=>`<div class="clip ${c.sel?'sel':''}" data-i="${i}"><input type="checkbox" ${c.sel?'checked':''} data-sel aria-label="اختار"><div style="min-width:0"><div class="tt">${esc(c.title||'مقطع '+(i+1))}</div><div class="meta">${esc(c.hook||'')}</div>
   <div class="tm"><span class="num" style="font-size:12px;color:var(--dim)">من</span><input class="num" data-t="start" value="${c.start.toFixed(1)}" inputmode="decimal"><span class="num" style="font-size:12px;color:var(--dim)">الى</span><input class="num" data-t="end" value="${c.end.toFixed(1)}" inputmode="decimal"><span class="num" style="font-size:12px;color:var(--accent)">${fmtT(c.end-c.start)}</span></div></div>
-  <button class="btn t" data-pv aria-label="شوف المقطع"><svg><use href="#i-play"/></svg></button></div>`).join('');updatePodBtns()}
+  <div style="display:flex;flex-direction:column;gap:6px"><button class="btn t" data-pv aria-label="شوف المقطع"><svg><use href="#i-play"/></svg></button><button class="btn g" data-ed aria-label="عدّل بالمحرر" title="عدّل بالمحرر"><svg><use href="#i-cut"/></svg></button></div></div>`).join('');updatePodBtns()}
 const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
 let yCur=-1;
 $('#yClips').addEventListener('click',e=>{const row=e.target.closest('.clip');if(!row)return;const i=+row.dataset.i,c=yClips[i];
  if(e.target.matches('[data-sel]')){c.sel=e.target.checked;row.classList.toggle('sel',c.sel);updatePodBtns();return}
+ if(e.target.closest('[data-ed]')&&yBlob){window.EIN_EDITOR&&EIN_EDITOR.importClip(yBlob,c.start,c.end,c.captions,c.title);return}
  if(e.target.closest('[data-pv]')&&yBlob){yCur=i;yv.currentTime=c.start;yv.play();const stop=()=>{if(yv.currentTime>=c.end){yv.pause();yv.removeEventListener('timeupdate',stop)}};yv.addEventListener('timeupdate',stop);drawClipFrame()}});
 $('#yClips').addEventListener('change',e=>{const inp=e.target.closest('[data-t]');if(!inp)return;const c=yClips[+inp.closest('.clip').dataset.i];const v=parseFloat(inp.value);if(!isNaN(v))c[inp.dataset.t]=v;if(c.end<=c.start)c.end=c.start+5;renderClips()});
 $('#yAdd').onclick=()=>{const s=yv.currentTime||0;yClips.push({title:'مقطع يدوي',hook:'',start:s,end:s+45,sel:true,captions:[]});renderClips()};
@@ -597,5 +606,6 @@ if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceW
 (function(){const cur=document.querySelector('meta[name=app-build]').content;async function chk(){try{const t=await (await fetch('index.html?b='+Date.now(),{cache:'no-store'})).text();const m=t.match(/name="app-build" content="([^"]+)"/);if(m&&m[1]!==cur)location.reload()}catch(e){}}
  if(location.protocol==='https:'){setInterval(chk,60000);document.addEventListener('visibilitychange',()=>document.visibilityState==='visible'&&chk())}})();
 </script>
+<script src="editor.js?v=2026.12.11-3"></script>
 </body>
 </html>
