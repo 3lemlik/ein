@@ -9,7 +9,7 @@ const ANIMS = { none: 'بدون', fade: 'ظهور ناعم', up: 'يطلع لف�
 const LOOPS = { none: 'بدون', pulse: 'نبض', float: 'طفو', spin: 'دوران', shake: 'اهتزاز' };
 const TRANS = { none: 'بدون', fade: 'دمج', black: 'عبر الأسود', slide: 'سحب', up: 'لفوگ', zoom: 'زوم', blur: 'ضباب', wipe: 'مسح' };
 const PRESETS = { none: ['بدون', {}], warm: ['دافئ', { sat: 115, hue: -8, bright: 104 }], cold: ['بارد', { sat: 90, hue: 12, bright: 100 }], bw: ['أبيض وأسود', { sat: 0, contrast: 115 }], cine: ['سينمائي', { contrast: 118, sat: 85, bright: 94 }], fade: ['باهت', { contrast: 85, bright: 108, sat: 80 }], vivid: ['حيوي', { sat: 140, contrast: 110 }] };
-const KCOL = { video: '#1F6F55', image: '#2B5C7A', text: '#6B4E9B', shape: '#7A5A2B', logo: '#1DB57E', audio: '#8A3B55' };
+const KCOL = { scene: '#3E5C8A', video: '#1F6F55', image: '#2B5C7A', text: '#6B4E9B', shape: '#7A5A2B', logo: '#1DB57E', audio: '#8A3B55' };
 
 const E = { proj: null, assets: {}, media: {}, sel: null, t: 0, playing: false, pps: 60, undo: [], redo: [], actx: null, master: null, dest: null, exporting: false };
 let cv, ctx, raf = 0, saveT = 0, needDraw = true;
@@ -109,6 +109,17 @@ function filterStr(c, extraBlur) {
   return s.trim() || 'none';
 }
 
+/* ---------------- theme & sfx ---------------- */
+function theme() { const S = window.EIN_SCENES; const base = Object.assign({}, S.THEMES[E.proj.theme || 'ein'] || S.THEMES.ein); if (E.proj.acc) { base.acc = E.proj.acc; base.acc2 = E.proj.acc2 || base.acc2; } return base; }
+let sfxLast = -1;
+function sfx(type) { if (!E.actx || E.proj.sfx === false) return; const a = E.actx, t0 = a.currentTime, g = a.createGain(); g.connect(E.master);
+  if (type === 'pop' || type === 'click') { const o = a.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(type === 'pop' ? 880 : 1400, t0); o.frequency.exponentialRampToValueAtTime(type === 'pop' ? 420 : 900, t0 + .09); g.gain.setValueAtTime(type === 'pop' ? .05 : .035, t0); g.gain.exponentialRampToValueAtTime(.0001, t0 + .12); o.connect(g); o.start(t0); o.stop(t0 + .14); return; }
+  const len = type === 'swell' ? 1.4 : .6, b = a.createBuffer(1, Math.floor(a.sampleRate * len), a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const n = a.createBufferSource(); n.buffer = b; const f = a.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = .8; f.frequency.setValueAtTime(type === 'swell' ? 300 : 500, t0); f.frequency.exponentialRampToValueAtTime(type === 'swell' ? 1800 : 2600, t0 + len * .7);
+  g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(type === 'swell' ? .05 : .06, t0 + len * .45); g.gain.exponentialRampToValueAtTime(.0001, t0 + len); n.connect(f).connect(g); n.start(t0); n.stop(t0 + len); }
+function cueList() { const out = []; const S = window.EIN_SCENES; mainClips().forEach((c, i) => { if (i && c.trans.type !== 'none') out.push([c.start, 'whoosh']); if (c.kind === 'scene') (S.TYPES[c.scene.type]?.cues || []).forEach(([dt, k]) => out.push([c.start + dt, k])); }); return out; }
+function runCues(t) { if (sfxLast < 0 || t < sfxLast || t - sfxLast > .5) { sfxLast = t; return; } cueList().forEach(([ct, k]) => { if (ct > sfxLast && ct <= t) sfx(k); }); sfxLast = t; }
+
 /* ---------------- drawing ---------------- */
 function drawClip(c, t, tr) {
   const lt = t - c.start; if (lt < 0 || lt > c.dur) return; const W = E.proj.w, H = E.proj.h; const s = stateAt(c, lt);
@@ -116,7 +127,8 @@ function drawClip(c, t, tr) {
   if (s.opacity <= .002) return;
   ctx.save(); ctx.globalAlpha = clamp(s.opacity, 0, 1); ctx.translate(W / 2 + s.x, H / 2 + s.y); ctx.rotate(s.rot * Math.PI / 180); ctx.scale(s.scale, s.scale);
   if (tr && tr.clip != null) { ctx.beginPath(); ctx.rect(-W / 2, -H / 2, W * tr.clip, H); ctx.clip(); }
-  if (c.kind === 'video' || c.kind === 'image') {
+  if (c.kind === 'scene') { ctx.translate(-W / 2, -H / 2); ctx.filter = s.blur > .3 ? `blur(${s.blur}px)` : 'none'; window.EIN_SCENES && EIN_SCENES.draw(ctx, c.scene, lt, c.dur, W, H, theme(), E.assets); }
+  else if (c.kind === 'video' || c.kind === 'image') {
     const a = E.assets[c.src]; const src = c.kind === 'video' ? clipMedia(c)?.el : a?.img; const sw = a?.w || src?.videoWidth || 1, sh = a?.h || src?.videoHeight || 1;
     let r = c.fit === 'cover' ? Math.max(W / sw, H / sh) : Math.min(W / sw, H / sh);
     if (c.zoom.type !== 'none') { const p = lt / c.dur, amt = c.zoom.amt; r *= c.zoom.type === 'in' ? 1 + amt * p : c.zoom.type === 'out' ? 1 + amt * (1 - p) : 1 + amt * .5; if (c.zoom.type === 'pan') ctx.translate((p - .5) * W * amt, 0); }
@@ -177,13 +189,13 @@ function syncMedia(t, playing) {
   }
 }
 let playT0 = 0, playS = 0;
-function play() { if (!E.proj) return; ensureAudio(); E.actx.resume(); Object.values(E.media).forEach(attachGain); if (E.t >= projDur() - .05) E.t = 0; E.playing = true; playT0 = performance.now(); playS = E.t; updPlayBtn(); }
+function play() { if (!E.proj) return; sfxLast = -1; ensureAudio(); E.actx.resume(); Object.values(E.media).forEach(attachGain); if (E.t >= projDur() - .05) E.t = 0; E.playing = true; playT0 = performance.now(); playS = E.t; updPlayBtn(); }
 function pause() { E.playing = false; if (E.proj) syncMedia(E.t, false); updPlayBtn(); }
 function updPlayBtn() { const b = $e('#edPlay'); if (b) b.innerHTML = E.playing ? '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>'; }
 function seek(t) { E.t = clamp(t, 0, projDur()); if (E.playing) { playT0 = performance.now(); playS = E.t; } syncMedia(E.t, E.playing); needDraw = true; updTime(); }
 function loop() {
   raf = requestAnimationFrame(loop); if (!E.proj || !document.getElementById('p-edit')?.classList.contains('on')) return;
-  if (E.playing && !E.exporting) { E.t = playS + (performance.now() - playT0) / 1000; if (E.t >= projDur()) { E.t = projDur(); pause(); } syncMedia(E.t, true); needDraw = true; updTime(); followPlayhead(); }
+  if (E.playing && !E.exporting) { E.t = playS + (performance.now() - playT0) / 1000; if (E.t >= projDur()) { E.t = projDur(); pause(); } syncMedia(E.t, true); runCues(E.t); needDraw = true; updTime(); followPlayhead(); }
   if (needDraw && !E.exporting) { draw(E.t); needDraw = E.playing; drawOverlay(); }
 }
 function updTime() { const el = $e('#edTime'); if (el) el.textContent = fmt(E.t) + ' / ' + fmt(projDur()); const ph = $e('#edPh'); if (ph) ph.style.left = (E.t * E.pps + 10) + 'px'; }
@@ -260,7 +272,7 @@ function buildUI() {
   <div class="bar" style="width:100%;display:none" id="edExBar"><i></i></div><div class="hint" id="edExHint"></div>
  </div>
  <div class="edtools" id="edTools">
-  <button data-a="media">${ic('add')}وسائط</button><button data-a="text">${ic('text')}نص</button><button data-a="title">${ic('title')}عناوين</button><button data-a="logo">${ic('logo')}الشعار</button><button data-a="shape">${ic('shape')}شكل</button><button data-a="music">${ic('music')}صوت</button><button data-a="cap">${ic('cap')}ترجمة تلقائية</button><button data-a="split">${ic('split')}قص</button><button data-a="dup">${ic('dup')}نسخ</button><button data-a="del">${ic('del')}حذف</button><button data-a="zout">${ic('zout')}تصغير</button><button data-a="zin">${ic('zin')}تكبير</button><button data-a="snap">${ic('img')}صورة</button>
+  <button data-a="scenes">${ic('title')}مشاهد إعلان</button><button data-a="media">${ic('add')}وسائط</button><button data-a="text">${ic('text')}نص</button><button data-a="title">${ic('title')}عناوين</button><button data-a="logo">${ic('logo')}الشعار</button><button data-a="shape">${ic('shape')}شكل</button><button data-a="music">${ic('music')}صوت</button><button data-a="cap">${ic('cap')}ترجمة تلقائية</button><button data-a="split">${ic('split')}قص</button><button data-a="dup">${ic('dup')}نسخ</button><button data-a="del">${ic('del')}حذف</button><button data-a="zout">${ic('zout')}تصغير</button><button data-a="zin">${ic('zin')}تكبير</button><button data-a="snap">${ic('img')}صورة</button>
  </div>
  <div class="edtl" id="edTl"><div class="in" id="edTlIn"></div></div>
 </div>
@@ -291,6 +303,7 @@ function tool(a) {
   if (a === 'media') $e('#edFile').click(); else if (a === 'music') $e('#edAudio').click();
   else if (a === 'text') addClip(textClip('اكتب هنا'));
   else if (a === 'title') openTitles();
+  else if (a === 'scenes') openScenes();
   else if (a === 'logo') addClip(baseClip('logo', { name: 'شعار عين', size: 300, color: BRAND.em, tf: { x: 0, y: -H * .28, scale: 1, rot: 0, opacity: 1 }, anim: { in: 'draw', out: 'fade', dur: 1.2, loop: 'none' } }));
   else if (a === 'shape') openShapes();
   else if (a === 'cap') autoCaptions();
@@ -316,6 +329,36 @@ function openTitles() {
     ['تابع عين', () => textClip('تابع *عين*\nحتى توصلك الفكرة الجاية', { name: 'تابع', dur: 3, anim: { in: 'up', out: 'fade', dur: .6, loop: 'pulse' }, text: { size: 80 } })]];
   sheet(`<h2>عناوين جاهزة</h2><div class="pgrid">${T.map((x, i) => `<button data-i="${i}">${x[0]}</button>`).join('')}</div><button class="btn g" data-x>سد</button>`, e => { const b = e.target.closest('[data-i]'); if (b) { addClip(T[+b.dataset.i][1]()); closeSheet(); } });
 }
+function sceneClip(sc) { const S = window.EIN_SCENES, T = S.TYPES[sc.type]; return baseClip('scene', { name: T.n, track: 0, dur: T.dur, scene: Object.assign({}, T.def, sc), anim: { in: 'none', out: 'none', dur: .5, loop: 'none' }, trans: { type: 'fade', dur: .4 } }); }
+function openScenes() {
+  const S = window.EIN_SCENES; if (!S) return toast('ملف المشاهد ما انحمل، حدّث الصفحة');
+  sheet(`<h2>مشاهد إعلان احترافية</h2><div class="hint" style="margin-bottom:10px">نفس طريقة إعلان صدى الوتد: مقدمة شعار، عنوان كبير، موبايل يعرض كل ميزة، شبكة، وخاتمة. كل مشهد تعدله من «المشهد».</div>
+  <button class="btn p" data-promo style="width:100%;margin-bottom:12px">سوّي إعلان كامل بخطوة وحدة</button>
+  <div class="pgrid">${Object.entries(S.TYPES).map(([k, v]) => `<button data-st="${k}">${v.n}</button>`).join('')}</div><button class="btn g" data-x>سد</button>`, e => {
+    const b = e.target.closest('[data-st]'); if (b) { addClip(sceneClip({ type: b.dataset.st, logo: E.proj.theme === 'am' ? 'am' : 'ein' })); closeSheet(); return; }
+    if (e.target.closest('[data-promo]')) openPromo(); });
+}
+function openPromo() {
+  sheet(`<h2>إعلان كامل</h2>
+  <div class="f"><label>الاسم (التطبيق أو الصفحة)</label><input type="text" id="prName" value="عين"></div>
+  <div class="f"><label>سطر تعريفي</label><input type="text" id="prTag" value="الدين بعين العصر"></div>
+  <div class="f"><label>العنوان قبل الاسم (سطرين)</label><input type="text" id="prL1" value="أطلقنا"><input type="text" id="prL2" value="صفحة جديدة" style="margin-top:6px"></div>
+  <div class="f"><label>المزايا: كل سطر ميزة، العنوان | الشرح</label><textarea id="prFeat" rows="4">آيات | آية وتطبيقها على حياتك
+أحاديث | كلام أهل البيت بأسلوب قريب
+أسئلة | سؤال كل يوم وجوابه</textarea><div class="hint">كل ميزة تطلع بشاشة موبايل، وتگدر بعدين تحط صورة شاشة حقيقية لكل وحدة.</div></div>
+  <div class="f"><label>الجملة الأخيرة</label><input type="text" id="prCta" value="تابعنا حتى توصلك الفكرة الجاية"></div>
+  <div class="f"><label>اليوزر</label><input type="text" id="prHandle" value="@ein" dir="ltr"></div>
+  <div class="f"><label>الهوية</label><div class="pgrid" id="prTheme">${Object.entries(window.EIN_SCENES.THEMES).map(([k, v]) => `<button data-v="${k}" class="${(E.proj.theme || 'ein') === k ? 'on' : ''}">${v.name}</button>`).join('')}</div></div>
+  <div class="row" style="height:auto;display:flex;gap:8px"><button class="btn p" data-mk>سوّي الإعلان</button><button class="btn g" data-x>إلغاء</button></div>`, e => {
+    const th = e.target.closest('#prTheme button'); if (th) { th.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === th)); return; }
+    if (!e.target.closest('[data-mk]')) return; const v = id => $e('#' + id).value.trim(); const thk = $e('#prTheme .on')?.dataset.v || 'ein'; const logoK = thk === 'am' ? 'am' : 'ein';
+    const modes = ['list', 'button', 'chart'], icons = ['check', 'bell', 'star'];
+    const feats = v('prFeat').split('\n').map(x => x.split('|').map(y => y.trim())).filter(x => x[0]).slice(0, 5).map((f, i) => ({ title: f[0], sub: f[1] || '', screen: f[0], mode: modes[i % 3], icon: icons[i % 3], card: i % 2 ? '' : 'وصلك جديد', cardSub: f[0], items: modes[i % 3] === 'chart' ? 'هذا الأسبوع | 80\nالأسبوع اللي فات | 55\nقبله | 35' : modes[i % 3] === 'button' ? 'اضغط هنا\nتم' : 'العنصر الأول | 1\nالعنصر الثاني | 2\nالعنصر الثالث | 3' }));
+    const grid = feats.slice(0, 4).map((f, i) => f.title + ' | ' + ['book', 'chat', 'heart', 'play'][i]).join('\n');
+    const list = window.EIN_SCENES.promo({ logo: logoK, name: v('prName'), tagline: v('prTag'), l1: v('prL1'), l2: v('prL2'), features: feats, grid, g1: 'كلشي', g2: 'بمكان واحد', cta: v('prCta'), handle: v('prHandle') });
+    commit(); E.proj.theme = thk; let ord = Math.max(-1, ...mainClips().map(x => x.order)) + 1; list.forEach(sc => { const c = sceneClip(sc); c.order = ord++; E.proj.clips.push(c); }); E.sel = null; closeSheet(); changed(); seek(0); toast('انسوى الإعلان، شغله وعدل أي مشهد');
+  });
+}
 function openShapes() {
   const W = E.proj.w; const S = [['مستطيل', { type: 'rect', w: W * .8, h: 220, r: 28, color: '#0A0C0B' }], ['خط', { type: 'line', w: W * .5, h: 8, r: 0, color: BRAND.em }], ['دائرة', { type: 'circle', w: 260, h: 260, r: 0, color: BRAND.em }], ['شريط', { type: 'rect', w: W, h: 140, r: 0, color: BRAND.emD }]];
   sheet(`<h2>شكل</h2><div class="pgrid">${S.map((x, i) => `<button data-i="${i}">${x[0]}</button>`).join('')}</div><button class="btn g" data-x>سد</button>`, e => { const b = e.target.closest('[data-i]'); if (b) { addClip(baseClip('shape', { name: S[+b.dataset.i][0], shape: { ...S[+b.dataset.i][1] }, anim: { in: 'fade', out: 'fade', dur: .4, loop: 'none' } })); closeSheet(); } });
@@ -334,7 +377,7 @@ function renderTimeline() {
   box.innerHTML = `<div class="ruler" id="edRuler">${rul}</div>${vis.map(row).join('')}${row(0)}${aud.map(row).join('')}<div id="edPh"></div>`; updTime();
   if (!E.proj.clips.length) box.insertAdjacentHTML('beforeend', `<div class="empty" style="direction:rtl">دوس «وسائط» وضيف فيديو أو صورة، أو ابدي بنص.</div>`);
 }
-function blk(c) { const lbl = c.kind === 'text' ? (c.text.value || '').replace(/\*/g, '').replace(/\n/g, ' ') : c.name || c.kind; return `<div class="blk ${c.id === E.sel ? 'sel' : ''}" data-id="${c.id}" style="left:${c.start * E.pps + 10}px;width:${Math.max(16, c.dur * E.pps)}px;background:${KCOL[c.kind]}">${c.track === 0 && c.trans.type !== 'none' ? '<span class="tr"></span>' : ''}<span class="h l"></span>${escH(lbl)}<span class="h r"></span></div>`; }
+function blk(c) { const lbl = c.kind === 'scene' ? (c.name + (c.scene.title ? ': ' + c.scene.title : '')) : c.kind === 'text' ? (c.text.value || '').replace(/\*/g, '').replace(/\n/g, ' ') : c.name || c.kind; return `<div class="blk ${c.id === E.sel ? 'sel' : ''}" data-id="${c.id}" style="left:${c.start * E.pps + 10}px;width:${Math.max(16, c.dur * E.pps)}px;background:${KCOL[c.kind]}">${c.track === 0 && c.trans.type !== 'none' ? '<span class="tr"></span>' : ''}<span class="h l"></span>${escH(lbl)}<span class="h r"></span></div>`; }
 function bindTimeline() {
   const tl = $e('#edTl'); let drag = null;
   tl.addEventListener('pointerdown', e => {
@@ -387,13 +430,26 @@ function renderProps() {
   if (!c) { P.innerHTML = `<h2>المشروع</h2>
    <div class="f"><label>القياس</label><div class="pgrid" data-pa="aspect">${Object.keys(ASPECTS).map(k => `<button data-v="${k}" class="${E.proj.aspect === k ? 'on' : ''}">${k}</button>`).join('')}</div></div>
    <div class="prow">لون الخلفية<input type="color" data-pp="bg" value="${E.proj.bg}"><span></span></div>
+   ${window.EIN_SCENES ? `<div class="f"><label>هوية مشاهد الإعلان</label><div class="pgrid" data-pa="theme">${Object.entries(EIN_SCENES.THEMES).map(([k, v]) => `<button data-v="${k}" class="${(E.proj.theme || 'ein') === k ? 'on' : ''}">${v.name}</button>`).join('')}</div></div><div class="prow">لون خاص<input type="color" data-pp="acc" value="${theme().acc}"><button class="btn g" data-pa-reset style="min-height:32px;padding:4px 8px;font-size:12px">رجعه</button></div>` : ''}
+   <div class="f"><label>مؤثرات صوتية خفيفة</label><div class="pgrid" data-pa="sfx"><button data-v="1" class="${E.proj.sfx !== false ? 'on' : ''}">شغالة</button><button data-v="0" class="${E.proj.sfx === false ? 'on' : ''}">طافية</button></div></div>
    <div class="hint">دوس على أي مقطع بالتايم لاين أو بالشاشة حتى تعدله. اسحب أطراف المقطع حتى تقصه، واسحبه من نصه حتى تحركه. بالشاشة اسحب العنصر حتى تحركه، وبإصبعين تكبره. وبالحاسبة: المسافة تشغل، و S يقص، و Delete يحذف.</div>`; return; }
-  const tabs = [['edit', 'تعديل'], ['motion', 'حركة']]; if (c.kind === 'text') tabs.splice(1, 0, ['text', 'النص']); if (c.kind === 'video' || c.kind === 'image') tabs.push(['filter', 'فلاتر']); if (c.kind === 'video' || c.kind === 'audio') tabs.push(['audio', 'صوت وسرعة']); if (c.track === 0 && mainClips()[0]?.id !== c.id) tabs.push(['trans', 'انتقال']); if (c.kind === 'shape' || c.kind === 'logo') tabs.splice(1, 0, ['look', 'الشكل']);
-  if (!tabs.some(t => t[0] === ptab)) ptab = 'edit';
+  const tabs = [['edit', 'تعديل'], ['motion', 'حركة']]; if (c.kind === 'text') tabs.splice(1, 0, ['text', 'النص']); if (c.kind === 'video' || c.kind === 'image') tabs.push(['filter', 'فلاتر']); if (c.kind === 'video' || c.kind === 'audio') tabs.push(['audio', 'صوت وسرعة']); if (c.track === 0 && mainClips()[0]?.id !== c.id) tabs.push(['trans', 'انتقال']); if (c.kind === 'shape' || c.kind === 'logo') tabs.splice(1, 0, ['look', 'الشكل']); if (c.kind === 'scene') tabs.unshift(['scene', 'المشهد']);
+  if (!tabs.some(t => t[0] === ptab)) ptab = c.kind === 'scene' ? 'scene' : 'edit';
   const rng = (label, path, min, max, step, val, unit = '') => `<div class="prow">${label}<input type="range" data-p="${path}" min="${min}" max="${max}" step="${step}" value="${val}"><output>${(+val).toFixed(step < 1 ? (step < .1 ? 2 : 1) : 0)}${unit}</output></div>`;
   const sel = (path, obj, val) => `<div class="pgrid" data-ps="${path}">${Object.entries(obj).map(([k, v]) => `<button data-v="${k}" class="${val === k ? 'on' : ''}">${Array.isArray(v) ? v[0] : v}</button>`).join('')}</div>`;
   let h = `<div class="etabs">${tabs.map(t => `<button data-tab="${t[0]}" class="${t[0] === ptab ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
-  if (ptab === 'edit') {
+  if (ptab === 'scene') { const S = window.EIN_SCENES, sc = c.scene; const inp = (k, l, ta) => `<div class="f"><label>${l}</label>${ta ? `<textarea data-sc="${k}" rows="4">${escH(sc[k] || '')}</textarea>` : `<input type="text" data-sc="${k}" value="${escH(sc[k] || '')}">`}</div>`;
+    const logoSel = 'logo' in sc ? `<div class="f"><label>الشعار</label>${sel('scene.logo', { ein: 'عين', am: 'AM', img: 'صورة من جهازك' }, sc.logo)}</div>${sc.logo === 'img' ? `<button class="btn g" data-act="scimg" style="width:100%;margin-bottom:12px">اختار صورة الشعار</button>` : ''}` : '';
+    h += `<div class="f"><label>نوع المشهد</label>${sel('scene.type', Object.fromEntries(Object.entries(S.TYPES).map(([k, v]) => [k, v.n])), sc.type)}</div>` + logoSel;
+    if (sc.type === 'intro') h += inp('sub', 'السطر تحت الشعار');
+    if (sc.type === 'headline') h += inp('l1', 'السطر الأول') + inp('l2', 'السطر الثاني') + inp('big', 'الكلمة الكبيرة');
+    if (sc.type === 'phone') h += inp('title', 'عنوان الميزة') + inp('sub', 'الشرح') + `<div class="f"><label>شنو يطلع بالشاشة</label>${sel('scene.mode', { list: 'قائمة', button: 'زر يندگ', chart: 'رسم بياني', image: 'صورة شاشة حقيقية' }, sc.mode)}</div>` +
+      (sc.mode === 'image' ? `<button class="btn t" data-act="scimg" style="width:100%;margin-bottom:12px">اختار صورة الشاشة</button><div class="hint" style="margin-bottom:12px">إذا الصورة طويلة، تنزل بالشاشة وحدها مثل السكرول.</div>` : inp('screen', 'عنوان الشاشة') + inp('items', sc.mode === 'chart' ? 'الأعمدة: الاسم | الرقم من 100' : sc.mode === 'button' ? 'كلمة الزر، والسطر الثاني بعد الضغط' : 'العناصر: الاسم | القيمة', true)) +
+      inp('card', 'الإشعار اللي يطلع (فارغ = بدون)') + inp('cardSub', 'سطر فوگ الإشعار') + `<div class="f"><label>لون الإشعار</label>${sel('scene.cardDark', { true: 'غامق', false: 'فاتح' }, String(!!sc.cardDark))}</div><div class="f"><label>الأيقونة</label>${sel('scene.icon', S.ICON_NAMES, sc.icon)}</div>`;
+    if (sc.type === 'grid') h += inp('items', 'المربعات: الاسم | الأيقونة', true) + `<div class="hint" style="margin-bottom:12px">الأيقونات: ${Object.entries(S.ICON_NAMES).map(([k, v]) => k + ' ' + v).join('، ')}</div>` + inp('l1', 'السطر الأول') + inp('l2', 'السطر الملون');
+    if (sc.type === 'end') h += inp('brand', 'الاسم') + inp('sub', 'السطر التعريفي') + inp('cta', 'الجملة الأخيرة') + inp('handle', 'اليوزر');
+    h += `<div class="prow">المدة<input type="number" step="0.1" data-n="dur" value="${c.dur.toFixed(2)}"><span class="num" style="font-size:12px">ث</span></div>`;
+  } else if (ptab === 'edit') {
     h += `<div class="prow">البداية<input type="number" step="0.1" data-n="start" value="${c.start.toFixed(2)}" ${c.track === 0 ? 'disabled' : ''}><span class="num" style="font-size:12px">ث</span></div>
     <div class="prow">المدة<input type="number" step="0.1" data-n="dur" value="${c.dur.toFixed(2)}"><span class="num" style="font-size:12px">ث</span></div>
     ${rng('الشفافية', 'tf.opacity', 0, 1, .01, c.tf.opacity)}${isVis(c) ? rng('الحجم', 'tf.scale', .05, 4, .01, c.tf.scale) + rng('يمين يسار', 'tf.x', -E.proj.w, E.proj.w, 1, c.tf.x) + rng('فوگ جوه', 'tf.y', -E.proj.h, E.proj.h, 1, c.tf.y) + rng('الدوران', 'tf.rot', -180, 180, 1, c.tf.rot, '°') : ''}
@@ -434,10 +490,13 @@ function bindProps() {
   const P = $e('#edProps'); let rc = false;
   P.addEventListener('click', e => {
     const t = e.target.closest('[data-tab]'); if (t) { ptab = t.dataset.tab; renderProps(); return; }
+    const pt = e.target.closest('[data-pa=theme] button'); if (pt) { commit(); E.proj.theme = pt.dataset.v; delete E.proj.acc; delete E.proj.acc2; changed(); return; }
+    const pf = e.target.closest('[data-pa=sfx] button'); if (pf) { E.proj.sfx = pf.dataset.v === '1'; renderProps(); scheduleSave(); return; }
+    if (e.target.closest('[data-pa-reset]')) { delete E.proj.acc; delete E.proj.acc2; changed(); return; }
     const c = selClip(); const pa = e.target.closest('[data-pa=aspect] button'); if (pa) { commit(); E.proj.aspect = pa.dataset.v; [E.proj.w, E.proj.h] = ASPECTS[pa.dataset.v]; fitCanvas(); changed(); return; }
     if (!c) return;
     const ps = e.target.closest('[data-ps] button'); if (ps) { commit(); let v = ps.dataset.v; if (v === 'true') v = true; else if (v === 'false') v = false; const path = ps.parentElement.dataset.ps; setPath(c, path, v);
-      if (path === 'filter.preset') Object.assign(c.filter, { bright: 100, contrast: 100, sat: 100, hue: 0 }); changed(); if (path.startsWith('anim')) { E.t = c.start; seek(c.start); play(); setTimeout(() => { if (E.playing && E.t > c.start + Math.min(c.dur, 2.5)) pause(); }, 2600); } return; }
+      if (path === 'filter.preset') Object.assign(c.filter, { bright: 100, contrast: 100, sat: 100, hue: 0 }); if (path === 'scene.type') { const T = window.EIN_SCENES.TYPES[v]; c.scene = Object.assign({}, T.def, { type: v, logo: c.scene.logo || 'ein' }); c.name = T.n; } changed(); if (path.startsWith('anim')) { E.t = c.start; seek(c.start); play(); setTimeout(() => { if (E.playing && E.t > c.start + Math.min(c.dur, 2.5)) pause(); }, 2600); } return; }
     const sp = e.target.closest('[data-speed] button'); if (sp) { commit(); const v = +sp.dataset.v, a = E.assets[c.src]; const srcLen = c.dur * c.speed; c.speed = v; c.dur = srcLen / v; if (a) c.dur = Math.min(c.dur, (a.dur - c.in) / v); changed(); return; }
     const kf = e.target.closest('[data-kf]'); if (kf) { commit(); c.kf.splice(+kf.dataset.kf, 1); changed(); return; }
     const act = e.target.closest('[data-act]'); if (!act) return; const A = act.dataset.act;
@@ -446,13 +505,14 @@ function bindProps() {
     else if (A === 'kf') { setKfAtPlayhead(c); changed(); toast('انثبتت نقطة عند ' + (E.t - c.start).toFixed(1) + ' ثانية'); }
     else if (A === 'kfclear') { commit(); c.kf = []; changed(); }
     else if (A === 'capall') { commit(); E.proj.clips.filter(x => x.cap).forEach(x => { const v = x.text.value; x.text = { ...c.text, value: v }; x.tf = { ...c.tf }; }); changed(); toast('انطبق على كل الترجمة'); }
+    else if (A === 'scimg') { const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.onchange = async () => { if (!f.files[0]) return; const a = await addAsset(f.files[0], f.files[0].name); commit(); c.scene.img = a.id; changed(); }; f.click(); }
     else if (A === 'cap') autoCaptions(); else tool(A);
   });
   P.addEventListener('input', e => { const c = selClip(); const el = e.target;
-    if (el.dataset.pp === 'bg') { E.proj.bg = el.value; needDraw = true; scheduleSave(); return; } if (!c) return;
+    if (el.dataset.pp === 'bg') { E.proj.bg = el.value; needDraw = true; scheduleSave(); return; } if (el.dataset.pp === 'acc') { E.proj.acc = el.value; const n = parseInt(el.value.slice(1), 16); E.proj.acc2 = '#' + [n >> 16, n >> 8 & 255, n & 255].map(v => Math.round(v * .72).toString(16).padStart(2, '0')).join(''); needDraw = true; scheduleSave(); return; } if (!c) return;
     if (!rc) { commit(); rc = true; }
     if (el.dataset.p) { setPath(c, el.dataset.p, +el.value); const o = el.parentElement.querySelector('output'); if (o) o.textContent = (+el.value).toFixed(+el.step < 1 ? (+el.step < .1 ? 2 : 1) : 0); if (el.dataset.p.startsWith('tf.') && c.kf.length) setKfAtPlayhead(c, false); if (el.dataset.p === 'trans.dur') layoutMain(); }
-    else if (el.dataset.pc) setPath(c, el.dataset.pc, el.value); else if (el.dataset.tv) c.text.value = el.value;
+    else if (el.dataset.pc) setPath(c, el.dataset.pc, el.value); else if (el.dataset.tv) c.text.value = el.value; else if (el.dataset.sc) c.scene[el.dataset.sc] = el.value;
     needDraw = true; scheduleSave(); });
   P.addEventListener('change', e => { rc = false; const c = selClip(); const el = e.target; if (c && el.dataset.n) { commit(); const v = Math.max(el.dataset.n === 'dur' ? .2 : 0, +el.value || 0); const a = E.assets[c.src]; c[el.dataset.n] = el.dataset.n === 'dur' && a && a.type !== 'image' ? Math.min(v, (a.dur - c.in) / c.speed) : v; changed(); } else if (c) renderTimeline(); });
 }
@@ -497,8 +557,8 @@ async function doExport(mbps) {
   E.t = 0; syncMedia(0, false); await new Promise(r => setTimeout(r, 600)); draw(0);
   const stream = cv.captureStream(30); E.dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
   const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: mbps * 1e6 }); const chunks = []; rec.ondataavailable = e => e.data.size && chunks.push(e.data); const done = new Promise(r => rec.onstop = r);
-  const D = projDur(); rec.start(250); const t0 = performance.now();
-  await new Promise(res => { const step = () => { const t = (performance.now() - t0) / 1000; if (t >= D) return res(); E.t = t; syncMedia(t, true); draw(t); bar.firstElementChild.style.width = (t / D * 100) + '%'; hint.textContent = 'دا يصدر ' + Math.round(t / D * 100) + '٪'; requestAnimationFrame(step); }; requestAnimationFrame(step); });
+  const D = projDur(); sfxLast = -1; rec.start(250); const t0 = performance.now();
+  await new Promise(res => { const step = () => { const t = (performance.now() - t0) / 1000; if (t >= D) return res(); E.t = t; syncMedia(t, true); runCues(t); draw(t); bar.firstElementChild.style.width = (t / D * 100) + '%'; hint.textContent = 'دا يصدر ' + Math.round(t / D * 100) + '٪'; requestAnimationFrame(step); }; requestAnimationFrame(step); });
   draw(D - .01); await new Promise(r => setTimeout(r, 250)); rec.stop(); await done; Object.values(E.media).forEach(m => m.el.pause());
   const blob = new Blob(chunks, { type: mime.split(';')[0] }); E.exporting = false; bar.style.display = 'none';
   hint.textContent = 'خلص التصدير.' + (blob.type.includes('webm') ? ' طلع webm، إذا الإنستا ما قبله صدّر من سفاري.' : '');
