@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
-<meta name="app-build" content="2026.12.11-1">
+<meta name="app-build" content="2026.12.11-2">
 <meta name="theme-color" content="#0A0C0B">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -240,7 +240,7 @@ video.pv{width:100%;border-radius:var(--r-sm);background:#000;max-height:46vh}
   <div class="card br">
    <h2>مفتاح Gemini</h2>
    <div class="f"><label>المفتاح</label><input type="password" id="sKey" dir="ltr" autocomplete="off"></div>
-   <div class="f"><label>الموديل</label><select id="sModel"><option value="gemini-2.5-flash">gemini-2.5-flash (سريع)</option><option value="gemini-2.5-pro">gemini-2.5-pro (أدق وأبطأ)</option></select></div>
+   <div class="f"><label>الموديل</label><select id="sModel"><option value="gemini-flash-latest">gemini-flash-latest (سريع)</option><option value="gemini-3.5-flash">gemini-3.5-flash</option><option value="gemini-flash-lite-latest">gemini-flash-lite-latest (أخف)</option></select></div>
    <div class="row"><button class="btn p" id="sSave">احفظ</button><button class="btn g" id="sTestKey">جرب المفتاح</button></div>
    <div class="hint" style="margin-top:10px">المفتاح ينحفظ بهذا الجهاز بس.</div>
   </div>
@@ -511,7 +511,7 @@ $('#yDl').onclick=async()=>{const srv=LS.get('srv','').replace(/\/$/,''),u=$('#y
   try{yAudioBlob=await fetchProgress(srv+'/yt?audio=1&url='+encodeURIComponent(u),'#yBar','#yHint','دا ينزل الصوت للتقسيم');$('#yHint').textContent='الفيديو والصوت جاهزين.'}catch(e){yAudioBlob=null}
  }catch(e){$('#yHint').textContent='ما گدرت أنزله. تأكد الحاسبة شغالة والسيرفر مشتغل، أو ارفع الفيديو بنفسك.'}b.disabled=false};
 /* Gemini */
-const GK=()=>LS.get('key',''),GM=()=>LS.get('model','gemini-2.5-flash'),GB='https://generativelanguage.googleapis.com';
+const GK=()=>LS.get('key',''),GM=()=>LS.get('model','gemini-flash-latest'),GB='https://generativelanguage.googleapis.com';
 async function gUpload(blob,onP){const type=blob.type||'video/mp4';
  const s=await fetch(GB+'/upload/v1beta/files?key='+GK(),{method:'POST',headers:{'X-Goog-Upload-Protocol':'resumable','X-Goog-Upload-Command':'start','X-Goog-Upload-Header-Content-Length':String(blob.size),'X-Goog-Upload-Header-Content-Type':type,'Content-Type':'application/json'},body:JSON.stringify({file:{display_name:'ein-'+Date.now()}})});
  if(!s.ok)throw new Error('upload-start '+s.status);const up=s.headers.get('x-goog-upload-url');if(!up)throw new Error('no-upload-url');
@@ -580,7 +580,7 @@ $('#yExport').onclick=async()=>{const sel=yClips.filter(c=>c.sel);if(!sel.length
  yRecording=false;b.disabled=false;$('#yBar2').style.width='0'};
 
 /* ================= SETTINGS ================= */
-$('#sKey').value=LS.get('key','');$('#sModel').value=LS.get('model','gemini-2.5-flash');$('#sSrv').value=LS.get('srv','');
+$('#sKey').value=LS.get('key','');$('#sModel').value=LS.get('model','gemini-flash-latest');$('#sSrv').value=LS.get('srv','');
 $('#sSave').onclick=()=>{LS.set('key',$('#sKey').value.trim());LS.set('model',$('#sModel').value);toast('انحفظ');updatePodBtns()};
 $('#sSave2').onclick=()=>{LS.set('srv',$('#sSrv').value.trim());toast('انحفظ')};
 $('#sTestKey').onclick=async()=>{LS.set('key',$('#sKey').value.trim());LS.set('model',$('#sModel').value);try{await gGen([{text:'جاوب بكلمة: تمام'}],false);toast('المفتاح شغال')}catch(e){toast('المفتاح ما اشتغل')}updatePodBtns()};
