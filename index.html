@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
-<meta name="app-build" content="2026.12.11-7">
+<meta name="app-build" content="2026.12.11-8">
 <meta name="theme-color" content="#0A0C0B">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -78,6 +78,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .tpls button b{display:block;font-size:14px}.tpls button span{font-size:12px;color:var(--dim)}
 .tpls button.on{border-color:var(--accent);background:var(--accent-soft)}
 .bar{height:6px;border-radius:3px;background:var(--panel3);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.ydet{border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:12px;background:var(--panel2)}.ydet summary{cursor:pointer;font-weight:600;font-size:14px}
 .clips{display:flex;flex-direction:column;gap:10px}
 .clip{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px;border-radius:var(--r-sm);background:var(--panel2);border:1px solid var(--line)}
 .clip.sel{border-color:var(--accent)}
@@ -228,6 +229,22 @@ video.pv{width:100%;border-radius:var(--r-sm);background:#000;max-height:46vh}
   <div class="stage"><canvas id="yc" width="1080" height="1920"></canvas></div>
   <div class="card br">
    <h2>شكل المقطع</h2>
+   <div class="f"><label>قوالب جاهزة</label><div class="seg" id="yPre"></div></div>
+   <details class="ydet" open><summary>ألوان الفيديو</summary>
+    <div class="seg" id="yFlt" style="margin:8px 0 10px"></div>
+    <div id="ySl"></div>
+   </details>
+   <details class="ydet"><summary>الطبقات</summary>
+    <div class="seg" id="yOv" style="margin:8px 0 10px"></div>
+    <div class="f"><label>طبقة من جهازك (صورة PNG مثل إطار أو تأثير)</label><div class="row"><input type="file" id="yOvF" accept="image/*" style="flex:1;min-width:0"><button class="btn g" id="yOvX">شيل</button></div></div>
+    <div class="f"><label>شفافية الطبقة</label><input type="range" id="yOvOp" min="0" max="100" value="100"></div>
+    <div class="f"><label>طريقة الدمج</label><div class="seg" id="yOvB"><button data-v="source-over" class="on">عادي</button><button data-v="screen">تفتيح</button><button data-v="multiply">تغميق</button><button data-v="overlay">تداخل</button></div></div>
+   </details>
+   <details class="ydet"><summary>الشعار</summary>
+    <div class="f" style="margin-top:8px"><label>مكانه</label><div class="seg" id="yLgP"><button data-v="tr" class="on">فوگ يمين</button><button data-v="tl">فوگ يسار</button><button data-v="bc">جوه بالنص</button><button data-v="none">مخفي</button></div></div>
+    <div class="f"><label>حجمه</label><input type="range" id="yLgS" min="40" max="220" value="90"></div>
+    <div class="f"><label>شعار آخر (اختياري)</label><div class="row"><input type="file" id="yLgF" accept="image/*" style="flex:1;min-width:0"><button class="btn g" id="yLgX">رجع شعار عين</button></div></div>
+   </details>
    <div class="f"><label>طريقة عرض الفيديو</label><div class="seg" id="yFit"><button data-v="fill" class="on">يملي الشاشة</button><button data-v="fit">بنص الشاشة</button></div></div>
    <div class="f"><label>الترجمة على الفيديو</label><div class="seg" id="yCap"><button data-v="1" class="on">تطلع</button><button data-v="0">لا</button></div></div>
    <div class="f"><label>العنوان فوگ</label><div class="seg" id="yTitle"><button data-v="1" class="on">يطلع</button><button data-v="0">لا</button></div></div>
@@ -572,13 +589,44 @@ $('#yClips').addEventListener('change',e=>{const inp=e.target.closest('[data-t]'
 $('#yAdd').onclick=()=>{const s=(yv.currentTime||0)+yShift;yClips.push({title:'مقطع يدوي',hook:'',start:s,end:s+45,sel:true,captions:[]});renderClips()};
 yv.addEventListener('timeupdate',()=>{if(!yRecording)drawClipFrame()});
 let yRecording=false;
+const YS={flt:'none',b:100,c:100,s:100,h:0,ov:{vig:false,grain:false,leak:false,frame:false,bars:false},ovImg:null,ovOp:1,ovB:'source-over',lgPos:'tr',lgSize:90,lgImg:null};
+const YFLT={none:['طبيعي',{}],warm:['دافئ',{s:115,h:-8,b:104}],cold:['بارد',{s:90,h:12}],cine:['سينمائي',{c:118,s:85,b:94}],bw:['أبيض وأسود',{s:0,c:115}],fade:['باهت',{c:85,b:108,s:80}],vivid:['حيوي',{s:140,c:110}]};
+const YOV={vig:'تظليل الأطراف',grain:'حبيبات فيلم',leak:'ضوء دافئ',frame:'إطار عين',bars:'شريطين سينما'};
+const YPRE={clean:['بسيط',{fit:'fill',flt:'none',ov:{},lg:'tr'}],cine:['سينمائي',{fit:'fill',flt:'cine',ov:{vig:true,grain:true,bars:true},lg:'tr'}],ein:['إطار عين',{fit:'fit',flt:'none',ov:{frame:true},lg:'bc'}],warm:['دافئ',{fit:'fill',flt:'warm',ov:{vig:true,leak:true},lg:'tr'}],night:['ليلي',{fit:'fill',flt:'cold',ov:{vig:true,grain:true},lg:'tl'}],mono:['أبيض وأسود',{fit:'fill',flt:'bw',ov:{vig:true,grain:true},lg:'tr'}]};
+function ySetSeg(id,v){$$(id+' button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))}
+function yRenderStyle(){
+ $('#yPre').innerHTML=Object.entries(YPRE).map(([k,v])=>`<button data-v="${k}">${v[0]}</button>`).join('');
+ $('#yFlt').innerHTML=Object.entries(YFLT).map(([k,v])=>`<button data-v="${k}" class="${YS.flt===k?'on':''}">${v[0]}</button>`).join('');
+ $('#yOv').innerHTML=Object.entries(YOV).map(([k,v])=>`<button data-v="${k}" class="${YS.ov[k]?'on':''}">${v}</button>`).join('');
+ $('#ySl').innerHTML=[['b','الإضاءة',30,180],['c','التباين',30,180],['s','التشبع',0,200],['h','درجة اللون',-60,60]].map(([k,l,a,b])=>`<div class="f"><label>${l} <span class="num" id="yv_${k}">${YS[k]}</span></label><input type="range" data-ys="${k}" min="${a}" max="${b}" value="${YS[k]}"></div>`).join('')}
+function yApplyFlt(k){YS.flt=k;Object.assign(YS,{b:100,c:100,s:100,h:0},YFLT[k][1]);yRenderStyle();drawClipFrame()}
+document.addEventListener('click',e=>{const p=e.target.closest('#yPre button');if(p){const P=YPRE[p.dataset.v][1];ySetSeg('#yFit',P.fit);YS.ov={vig:false,grain:false,leak:false,frame:false,bars:false,...P.ov};YS.lgPos=P.lg;ySetSeg('#yLgP',P.lg);yApplyFlt(P.flt);$$('#yPre button').forEach(b=>b.classList.toggle('on',b===p));return}
+ const f=e.target.closest('#yFlt button');if(f){yApplyFlt(f.dataset.v);return}
+ const o=e.target.closest('#yOv button');if(o){YS.ov[o.dataset.v]=!YS.ov[o.dataset.v];o.classList.toggle('on',YS.ov[o.dataset.v]);drawClipFrame()}});
+document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.ys;if(k){YS[k]=+e.target.value;const o=$('#yv_'+k);if(o)o.textContent=YS[k];drawClipFrame()}});
+segCtl('#yOvB',v=>{YS.ovB=v;drawClipFrame()});segCtl('#yLgP',v=>{YS.lgPos=v;drawClipFrame()});
+$('#yOvOp').oninput=e=>{YS.ovOp=e.target.value/100;drawClipFrame()};$('#yLgS').oninput=e=>{YS.lgSize=+e.target.value;drawClipFrame()};
+const yImg=(inp,key)=>{$(inp).onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>{YS[key]=im;drawClipFrame()};im.src=URL.createObjectURL(f)}};yImg('#yOvF','ovImg');yImg('#yLgF','lgImg');
+$('#yOvX').onclick=()=>{YS.ovImg=null;drawClipFrame()};$('#yLgX').onclick=()=>{YS.lgImg=null;drawClipFrame()};
+let yGrain=null;function grainPat(c){if(!yGrain){yGrain=document.createElement('canvas');yGrain.width=yGrain.height=256;const g=yGrain.getContext('2d'),d=g.createImageData(256,256);for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=26}g.putImageData(d,0,0)}return c.createPattern(yGrain,'repeat')}
+function yFilterStr(){let s='';if(YS.b!==100)s+=`brightness(${YS.b}%) `;if(YS.c!==100)s+=`contrast(${YS.c}%) `;if(YS.s!==100)s+=`saturate(${YS.s}%) `;if(YS.h)s+=`hue-rotate(${YS.h}deg)`;return s.trim()||'none'}
+function yOverlays(c,W,H){const O=YS.ov;
+ if(O.leak){c.save();c.globalCompositeOperation='screen';let g=c.createRadialGradient(W*.9,H*.12,0,W*.9,H*.12,W*.9);g.addColorStop(0,'rgba(255,170,90,.38)');g.addColorStop(1,'rgba(255,120,60,0)');c.fillStyle=g;c.fillRect(0,0,W,H);c.restore()}
+ if(O.vig){const g=c.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.72);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.7)');c.fillStyle=g;c.fillRect(0,0,W,H)}
+ if(O.grain){c.save();c.translate(Math.random()*256,Math.random()*256);c.fillStyle=grainPat(c);c.fillRect(-256,-256,W+512,H+512);c.restore()}
+ if(O.bars){c.fillStyle='#000';c.fillRect(0,0,W,H*.11);c.fillRect(0,H*.89,W,H*.11)}
+ if(O.frame){c.save();c.strokeStyle=BRAND.em;c.lineWidth=14;roundRect(c,40,40,W-80,H-80,46);c.stroke();c.globalAlpha=.5;c.lineWidth=3;roundRect(c,70,70,W-140,H-140,32);c.stroke();c.restore()}
+ if(YS.ovImg){c.save();c.globalAlpha=YS.ovOp;c.globalCompositeOperation=YS.ovB;const im=YS.ovImg,r=Math.max(W/im.width,H/im.height);c.drawImage(im,(W-im.width*r)/2,(H-im.height*r)/2,im.width*r,im.height*r);c.restore()}}
+function yLogo(c,W,H){if(YS.lgPos==='none')return;const z=YS.lgSize,x=YS.lgPos==='tl'?60+z/2:YS.lgPos==='bc'?W/2:W-60-z/2,y=YS.lgPos==='bc'?H-110-z/2:110+z/2;
+ if(YS.lgImg){const im=YS.lgImg,r=z/Math.max(im.width,im.height);c.drawImage(im,x-im.width*r/2,y-im.height*r/2,im.width*r,im.height*r)}else{drawLogo(c,x,y,z,'#FFFFFF')}}
 function drawClipFrame(clip){const c=yctx,W=1080,H=1920;clip=clip||yClips[yCur]||yClips.find(x=>x.sel)||null;c.fillStyle=BRAND.bg;c.fillRect(0,0,W,H);
  if(yv.readyState>=2&&yv.videoWidth){const vw=yv.videoWidth,vh=yv.videoHeight;
-  if(getFit()==='fill'){const r=Math.max(W/vw,H/vh);c.drawImage(yv,(W-vw*r)/2,(H-vh*r)/2,vw*r,vh*r);const g=c.createLinearGradient(0,H*.55,0,H);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.75)');c.fillStyle=g;c.fillRect(0,0,W,H);const g2=c.createLinearGradient(0,0,0,H*.3);g2.addColorStop(0,'rgba(0,0,0,.6)');g2.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g2;c.fillRect(0,0,W,H*.3)}
-  else{const r=W/vw,h=vh*r,y=(H-h)/2-60;c.save();c.filter='blur(40px) brightness(.45)';const rb=Math.max(W/vw,H/vh)*1.1;c.drawImage(yv,(W-vw*rb)/2,(H-vh*rb)/2,vw*rb,vh*rb);c.restore();c.fillStyle='rgba(10,12,11,.45)';c.fillRect(0,0,W,H);c.drawImage(yv,0,y,W,h)}}
+  if(getFit()==='fill'){const r=Math.max(W/vw,H/vh);c.save();c.filter=yFilterStr();c.drawImage(yv,(W-vw*r)/2,(H-vh*r)/2,vw*r,vh*r);c.restore();const g=c.createLinearGradient(0,H*.55,0,H);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.75)');c.fillStyle=g;c.fillRect(0,0,W,H);const g2=c.createLinearGradient(0,0,0,H*.3);g2.addColorStop(0,'rgba(0,0,0,.6)');g2.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g2;c.fillRect(0,0,W,H*.3)}
+  else{const r=W/vw,h=vh*r,y=(H-h)/2-60;c.save();c.filter='blur(40px) brightness(.45)';const rb=Math.max(W/vw,H/vh)*1.1;c.drawImage(yv,(W-vw*rb)/2,(H-vh*rb)/2,vw*rb,vh*rb);c.restore();c.fillStyle='rgba(10,12,11,.45)';c.fillRect(0,0,W,H);c.save();c.filter=yFilterStr();c.drawImage(yv,0,y,W,h);c.restore()}}
  else{c.fillStyle=BRAND.bg2;c.fillRect(0,0,W,H);drawRich(c,'هنا يطلع الفيديو',{x:W/2,y:900,maxW:900,font:'300 52px Alexandria',lh:70,color:BRAND.dim,align:'center'})}
- // top: logo + title
- drawLogo(c,W-110,150,90,'#FFFFFF');c.save();c.font='800 46px Alexandria';c.fillStyle='#fff';c.direction='rtl';c.textAlign='right';c.fillText('عين',W-170,166);c.restore();
+ yOverlays(c,W,H);
+ // logo + title
+ yLogo(c,W,H);
  if(clip&&getTit()==='1'&&clip.title){c.save();const f='800 60px Alexandria',h=measureRich(c,clip.title,f,900,82);c.restore();
   c.save();c.fillStyle='rgba(10,12,11,.72)';roundRect(c,60,250,W-120,h+56,26);c.fill();c.restore();drawRich(c,clip.title,{x:W/2,y:278,maxW:900,font:f,lh:82,color:'#fff',align:'center'})}
  if($('#ySrc').value.trim()){c.save();c.font='400 34px "IBM Plex Sans Arabic"';c.fillStyle='rgba(255,255,255,.85)';c.direction='rtl';c.textAlign='center';c.fillText($('#ySrc').value.trim(),W/2,H-150);c.restore()}
@@ -613,7 +661,7 @@ $$('input[type=file]').forEach(inp=>{inp.style.display='none';const lb=document.
  lb.appendChild(sp);inp.parentNode.insertBefore(lb,inp);lb.appendChild(inp);inp.addEventListener('change',()=>{if(inp.files[0])sp.textContent=inp.files[0].name})});
 $('#pImgX').addEventListener('click',()=>{$('#pImg').closest('label').querySelector('span').textContent='اختار صورة'});
 /* ================= boot ================= */
-(async()=>{renderTpls();loadTplFields(true);await fontsReady();applySize();drawPost();renderVTpls();renderLib();drawClipFrame();updatePodBtns()})();
+(async()=>{yRenderStyle();renderTpls();loadTplFields(true);await fontsReady();applySize();drawPost();renderVTpls();renderLib();drawClipFrame();updatePodBtns()})();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 (function(){const cur=document.querySelector('meta[name=app-build]').content;async function chk(){try{const t=await (await fetch('index.html?b='+Date.now(),{cache:'no-store'})).text();const m=t.match(/name="app-build" content="([^"]+)"/);if(m&&m[1]!==cur)location.reload()}catch(e){}}
  if(location.protocol==='https:'){setInterval(chk,60000);document.addEventListener('visibilitychange',()=>document.visibilityState==='visible'&&chk())}})();
