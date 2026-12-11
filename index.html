@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
-<meta name="app-build" content="2026.12.11-5">
+<meta name="app-build" content="2026.12.11-6">
 <meta name="theme-color" content="#0A0C0B">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -519,7 +519,7 @@ async function fetchProgress(url,bar,hint,label){const r=await fetch(url);if(!r.
 function ytErr(e){const m=String(e.message||'');return /403|Forbidden/.test(m)?'اليوتيوب رفض هذا الفيديو. جرب مرة ثانية بعد دقيقة، أو فيديو ثاني.':/Failed to fetch|NetworkError|Load failed/.test(m)?'ما گدرت أوصل للحاسبة. تأكد AM HUB شغال وإن عنوان السيرفر بالإعدادات هو آخر رابط.':m.includes('Private')||m.includes('unavailable')?'الفيديو خاص أو مو متوفر.':'صار خطأ بالحاسبة: '+m.slice(0,90)}
 $('#yDl').onclick=async()=>{const srv=SRV(),u=$('#yUrl').value.trim();if(!srv)return toast('حط عنوان سيرفر حاسبتك بالإعدادات');if(!/youtu\.?be/.test(u))return toast('الصق رابط يوتيوب صحيح');
  const b=$('#yDl');b.disabled=true;yMode='link';yLink=u;yBlob=null;yAudioBlob=null;yClips=[];renderClips();clearInterval(yPoll);
- try{$('#yHint').textContent='دا يتصل بالحاسبة...';const p=await (await fetch(srv+'/prep?url='+encodeURIComponent(u))).json();if(p.error)throw new Error(p.error);
+ try{$('#yHint').textContent='دا يتصل بالحاسبة...';const pg=await (await fetch(srv+'/ping')).json().catch(()=>({}));if(!(pg.ein>=2)){$('#yHint').textContent='سيرفر الحاسبة بعده على النسخة القديمة. سد نافذة AM HUB السودة وشغل start.bat من جديد، وبعدها حط الرابط الجديد بالإعدادات.';yMode='file';yLink='';b.disabled=false;return}const p=await (await fetch(srv+'/prep?url='+encodeURIComponent(u))).json();if(p.error)throw new Error(p.error);
   yAudioBlob=await fetchProgress(srv+'/audio?url='+encodeURIComponent(u),'#yBar','#yHint','دا ينزل الصوت');
   yv.src=URL.createObjectURL(yAudioBlob);yv.style.display='';yShift=0;updatePodBtns();
   const tick=async()=>{try{const s=await (await fetch(srv+'/status?url='+encodeURIComponent(u))).json();$('#yHint').textContent=s.state==='ready'?'البودكاست جاهز. قسّمه بالذكاء أو ضيف مقطع يدوي.':s.state==='error'?'الصوت جاهز، بس الفيديو ما نزل بالحاسبة: '+ytErr({message:s.err}):'الصوت جاهز وتگدر تقسم هسه. الفيديو دا ينزل بالحاسبة '+toAr(s.pct||0)+'٪';if(s.state!=='busy')clearInterval(yPoll)}catch(e){}};
