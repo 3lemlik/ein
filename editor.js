@@ -29,18 +29,25 @@ const IDB = {
   del(st, id) { return this.op(st, 'readwrite', s => s.delete(id)); }, all(st) { return this.op(st, 'readonly', s => s.getAll()); }
 };
 function newProject(aspect = '9:16') { const [w, h] = ASPECTS[aspect]; return { id: uid(), name: 'مشروع ' + new Date().toLocaleDateString('ar-IQ'), aspect, w, h, bg: '#0A0C0B', clips: [], updated: Date.now() }; }
-function scheduleSave() { clearTimeout(saveT); saveT = setTimeout(async () => { if (!E.proj) return; E.proj.updated = Date.now(); try { await IDB.put('projects', JSON.parse(JSON.stringify(E.proj))); localStorage.setItem('ein_lastproj', E.proj.id); } catch (e) { } }, 700); }
-function commit() { E.undo.push(JSON.stringify(E.proj)); if (E.undo.length > 60) E.undo.shift(); E.redo = []; }
+function scheduleSave() { clearTimeout(saveT); const st = $e('#edSaved'); if (st) st.textContent = 'دا يحفظ...'; saveT = setTimeout(async () => { if (!E.proj) return; E.proj.updated = Date.now();
+  try { await IDB.put('projects', JSON.parse(JSON.stringify(E.proj))); await IDB.put('projects', { id: 'hist_' + E.proj.id, hist: E.undo.slice(-40), redo: E.redo.slice(-40), updated: 0 }); localStorage.setItem('ein_lastproj', E.proj.id);
+    if (st) st.textContent = 'انحفظ ' + new Date().toLocaleTimeString('ar-IQ', { hour: 'numeric', minute: '2-digit' }); } catch (e) { if (st) st.textContent = 'ما انحفظ!'; } if (binTab() === 'hist') renderBin(); }, 600); }
+let actLabel = '';
+const lbl = l => { actLabel = l; };
+function commit(label) { E.undo.push({ s: snapP(), l: label || actLabel || 'تعديل', t: Date.now() }); actLabel = ''; if (E.undo.length > 60) E.undo.shift(); E.redo = []; }
+const stOf = x => typeof x === 'string' ? x : x.s;
+const snapP = () => JSON.stringify(Object.assign({}, E.proj, { versions: undefined }));
+function restoreP(str) { const vs = E.proj && E.proj.versions; E.proj = JSON.parse(str); if (vs) E.proj.versions = vs; }
 function changed() { layoutMain(); renderTimeline(); renderProps(); needDraw = true; scheduleSave(); }
-function undo() { if (!E.undo.length) return; E.redo.push(JSON.stringify(E.proj)); E.proj = JSON.parse(E.undo.pop()); afterLoad(); }
-function redo() { if (!E.redo.length) return; E.undo.push(JSON.stringify(E.proj)); E.proj = JSON.parse(E.redo.pop()); afterLoad(); }
+function undo() { if (!E.undo.length) return; const u = E.undo.pop(); E.redo.push({ s: snapP(), l: u.l, t: Date.now() }); restoreP(stOf(u)); afterLoad(); scheduleSave(); }
+function redo() { if (!E.redo.length) return; const r = E.redo.pop(); E.undo.push({ s: snapP(), l: r.l, t: Date.now() }); restoreP(stOf(r)); afterLoad(); scheduleSave(); }
 
 /* ---------------- assets & media ---------------- */
 async function addAsset(blob, name) {
   const type = blob.type.startsWith('video') ? 'video' : blob.type.startsWith('audio') ? 'audio' : 'image';
   const a = { id: uid(), type, name: name || type, blob, mime: blob.type };
   await IDB.put('assets', a).catch(() => { });
-  await loadAsset(a); return E.assets[a.id];
+  await loadAsset(a); if (E.proj) { (E.proj.assets = E.proj.assets || []).push(a.id); scheduleSave(); } setTimeout(renderBin, 50); return E.assets[a.id];
 }
 function loadAsset(a) {
   return new Promise(res => {
@@ -77,7 +84,7 @@ function baseClip(kind, extra) {
 function freeTrack(start, dur, audio) {
   const base = audio ? 100 : 1; for (let tr = base; tr < base + 30; tr++) { const busy = E.proj.clips.some(c => c.track === tr && c.start < start + dur && start < c.start + c.dur); if (!busy) return tr; } return base;
 }
-function addClip(c) { commit(); if (c.track === 0) { c.order = (Math.max(-1, ...mainClips().map(x => x.order)) + 1); } else if (c.track !== -1) { c.track = freeTrack(c.start, c.dur, c.kind === 'audio'); } E.proj.clips.push(c); E.sel = c.id; changed(); }
+function addClip(c) { commit('إضافة ' + ({ scene: 'مشهد', video: 'فيديو', image: 'صورة', text: 'نص', shape: 'شكل', logo: 'شعار', audio: 'صوت' }[c.kind] || '')); if (c.track === 0) { c.order = (Math.max(-1, ...mainClips().map(x => x.order)) + 1); } else if (c.track !== -1) { c.track = freeTrack(c.start, c.dur, c.kind === 'audio'); } E.proj.clips.push(c); E.sel = c.id; changed(); }
 const selClip = () => E.proj && E.proj.clips.find(c => c.id === E.sel);
 
 /* ---------------- transform / animation ---------------- */
@@ -171,9 +178,9 @@ function draw(t) {
   mc.forEach((c, i) => { if (t < c.start || t > c.start + c.dur) return; const nx = mc[i + 1]; const pv = mc[i - 1];
     let tr = null; if (nx && nx.trans.type !== 'none' && t >= nx.start) { const p = (t - nx.start) / Math.max(.01, c.start + c.dur - nx.start); tr = transFx(nx.trans.type, p, W, H)[0]; }
     if (pv && c.trans.type !== 'none' && t <= pv.start + pv.dur) { const p = (t - c.start) / Math.max(.01, pv.start + pv.dur - c.start); tr = Object.assign(tr || {}, transFx(c.trans.type, p, W, H)[1]); }
-    drawClip(c, t, tr); });
+    if (!(E.proj.tstate && E.proj.tstate[0] && E.proj.tstate[0].hide)) drawClip(c, t, tr); });
   const others = E.proj.clips.filter(c => c.track > 0 && c.track < 100 && isVis(c)).sort((a, b) => a.track - b.track || a.start - b.start);
-  others.forEach(c => drawClip(c, t));
+  others.forEach(c => { if (!(E.proj.tstate && E.proj.tstate[c.track] && E.proj.tstate[c.track].hide)) drawClip(c, t); });
   ctx.restore();
 }
 
@@ -183,7 +190,7 @@ function syncMedia(t, playing) {
     const active = t >= c.start && t < c.start + c.dur; const local = c.in + (t - c.start) * c.speed;
     if (!active) { if (!el.paused) el.pause(); if (!playing && Math.abs(el.currentTime - c.in) > .05 && t < c.start) el.currentTime = c.in; continue; }
     el.playbackRate = clamp(c.speed, .25, 4);
-    if (m.gain) { const lt = t - c.start; let v = c.muted ? 0 : c.volume; if (c.fadeIn > 0 && lt < c.fadeIn) v *= lt / c.fadeIn; if (c.fadeOut > 0 && lt > c.dur - c.fadeOut) v *= (c.dur - lt) / c.fadeOut; m.gain.gain.value = clamp(v, 0, 2); }
+    if (m.gain) { const lt = t - c.start; let v = c.muted || (E.proj.tstate && E.proj.tstate[c.track] && E.proj.tstate[c.track].mute) ? 0 : c.volume; if (c.fadeIn > 0 && lt < c.fadeIn) v *= lt / c.fadeIn; if (c.fadeOut > 0 && lt > c.dur - c.fadeOut) v *= (c.dur - lt) / c.fadeOut; m.gain.gain.value = clamp(v, 0, 2); }
     if (playing) { if (el.paused) { el.currentTime = local; el.play().catch(() => { }); } else if (Math.abs(el.currentTime - local) > .3) el.currentTime = local; }
     else { if (!el.paused) el.pause(); if (Math.abs(el.currentTime - local) > .04) el.currentTime = local; }
   }
@@ -198,9 +205,9 @@ function loop() {
   if (E.playing && !E.exporting) { E.t = playS + (performance.now() - playT0) / 1000; if (E.t >= projDur()) { E.t = projDur(); pause(); } syncMedia(E.t, true); runCues(E.t); needDraw = true; updTime(); followPlayhead(); }
   if (needDraw && !E.exporting) { draw(E.t); needDraw = E.playing; drawOverlay(); }
 }
-function updTime() { const el = $e('#edTime'); if (el) el.textContent = fmt(E.t) + ' / ' + fmt(projDur()); const ph = $e('#edPh'); if (ph) ph.style.left = (E.t * E.pps + 10) + 'px'; }
+function updTime() { const el = $e('#edTime'); if (el) el.textContent = tcode(E.t); const d = $e('#edDur'); if (d) d.textContent = tcode(projDur()); const ph = $e('#edPh'); if (ph) ph.style.left = (E.t * E.pps + OFF) + 'px'; }
 const fmt = s => { const m = Math.floor(s / 60), x = Math.floor(s % 60), f = Math.floor((s % 1) * 10); return m + ':' + String(x).padStart(2, '0') + '.' + f; };
-function followPlayhead() { const sc = $e('#edTl'); if (!sc) return; const x = E.t * E.pps + 10; if (x > sc.scrollLeft + sc.clientWidth - 60 || x < sc.scrollLeft) sc.scrollLeft = x - 60; }
+function followPlayhead() { const sc = $e('#edTl'); if (!sc) return; const x = E.t * E.pps + OFF; if (x > sc.scrollLeft + sc.clientWidth - 60 || x < sc.scrollLeft + OFF) sc.scrollLeft = x - OFF - 60; }
 function drawOverlay() { // selection outline (preview only)
   const c = selClip(); if (!c || !isVis(c) || E.t < c.start || E.t > c.start + c.dur || c.track === 0) return; const b = boundsOf(c); if (!b) return;
   ctx.save(); ctx.strokeStyle = 'rgba(34,200,138,.9)'; ctx.setLineDash([14, 10]); ctx.lineWidth = 4; ctx.strokeRect(b.x, b.y, b.w, b.h); ctx.restore();
@@ -222,74 +229,201 @@ const ICON = {
 const ic = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 function injectCSS() {
   const s = document.createElement('style'); s.textContent = `
-#p-edit .ed{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px}
-#p-edit .edstage{background:var(--panel2);border-radius:var(--r);display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px;min-width:0}
-#edCv{max-width:100%;max-height:56vh;border-radius:8px;background:#000;touch-action:none;box-shadow:0 10px 40px rgba(0,0,0,.35)}
-.edctl{display:flex;align-items:center;gap:10px;width:100%;justify-content:center}
-.edctl button{width:46px;height:46px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-ink);cursor:pointer;display:flex;align-items:center;justify-content:center}
-.edctl button svg{width:22px;height:22px}.edctl .ghost{background:var(--panel3);color:var(--ink);width:40px;height:40px}
-.edtools{display:flex;gap:6px;overflow-x:auto;padding:8px 2px;scrollbar-width:none}.edtools::-webkit-scrollbar{display:none}
-.edtools button{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:62px;padding:8px 6px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;font-size:11px}
-.edtools button svg{width:22px;height:22px;color:var(--accent)}.edtools button:disabled{opacity:.35}
-.edtl{position:relative;overflow-x:auto;overflow-y:auto;max-height:260px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);direction:ltr;touch-action:pan-x pan-y}
-.edtl .in{position:relative;min-height:100%;padding-bottom:6px}
-.ruler{position:sticky;top:0;height:26px;background:var(--panel2);z-index:3;cursor:pointer;border-bottom:1px solid var(--line)}
-.ruler span{position:absolute;top:5px;font:11px 'JetBrains Mono',monospace;color:var(--faint);transform:translateX(-50%)}
-.ruler i{position:absolute;bottom:0;width:1px;height:6px;background:var(--line2)}
-.row{position:relative;height:44px;margin-top:4px}.row .lbl{position:sticky;left:0;z-index:2;display:inline-block}
-.blk{position:absolute;top:2px;height:40px;border-radius:8px;color:#fff;font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 14px;display:flex;align-items:center;cursor:grab;box-sizing:border-box;border:2px solid transparent;user-select:none;-webkit-user-select:none;direction:rtl}
-.blk.sel{border-color:#fff;box-shadow:0 0 0 2px var(--accent)}
-.blk .h{position:absolute;top:0;bottom:0;width:12px;background:rgba(255,255,255,.25);cursor:ew-resize}.blk .h.l{left:0}.blk .h.r{right:0}
-.blk .tr{position:absolute;left:-2px;top:-2px;bottom:-2px;width:6px;background:repeating-linear-gradient(45deg,#fff 0 3px,transparent 3px 6px);opacity:.7}
-#edPh{position:absolute;top:0;bottom:0;width:2px;background:#fff;z-index:4;pointer-events:none;box-shadow:0 0 6px var(--accent)}
-#edPh::before{content:"";position:absolute;top:0;left:-6px;border:7px solid transparent;border-top-color:var(--accent)}
-.edprops{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;max-height:calc(100vh - 140px);overflow:auto}
-.etabs{display:flex;gap:4px;overflow-x:auto;margin-bottom:12px;scrollbar-width:none}.etabs button{flex:none;padding:8px 12px;border-radius:9px;border:1px solid var(--line2);background:var(--panel2);cursor:pointer;font-size:13px}.etabs button.on{background:var(--accent-soft);border-color:var(--accent)}
-.prow{display:grid;grid-template-columns:96px minmax(0,1fr) 54px;gap:8px;align-items:center;margin-bottom:10px;font-size:13px;color:var(--dim)}
-.prow input[type=number]{width:100%;background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:6px;font-size:13px}
-.prow output{font:12px 'JetBrains Mono',monospace;color:var(--ink);text-align:left}
-.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;margin-bottom:12px}
-.pgrid button{padding:9px 6px;border-radius:9px;border:1px solid var(--line2);background:var(--panel2);cursor:pointer;font-size:12px}.pgrid button.on{border-color:var(--accent);background:var(--accent-soft)}
-.kfl{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.kfl button{padding:6px 10px;border-radius:8px;border:1px solid var(--line2);background:var(--panel2);font:12px 'JetBrains Mono',monospace;cursor:pointer}
-.edtop{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
-.edtop .pn{font-family:Alexandria,sans-serif;font-weight:500;font-size:16px;background:transparent;border:1px dashed transparent;border-radius:8px;padding:6px 8px;min-width:0;flex:1}
-.edtop .pn:focus{border-color:var(--line2);outline:none}
-.sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;display:none;align-items:center;justify-content:center}.sheet.on{display:flex}
-.sheet .box{background:var(--panel);border:1px solid var(--line2);border-radius:18px;padding:18px;width:min(520px,94vw);max-height:80vh;overflow:auto}
-.plist{display:flex;flex-direction:column;gap:8px;margin:12px 0}.plist .pi{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
-.plist .pi b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-@media (max-width:900px){#p-edit .ed{grid-template-columns:minmax(0,1fr)}#edCv{max-height:42vh}.edprops{max-height:none}.edtl{max-height:220px}
- .sheet{align-items:flex-end}.sheet .box{width:100%;border-radius:20px 20px 0 0;padding-bottom:calc(18px + var(--sab))}}`;
+#edWs{position:fixed;inset:0;z-index:45;background:#1B1D1C;color:#D9DEDB;font:13px 'IBM Plex Sans Arabic',sans-serif;display:grid;
+ --l:260px;--r:330px;--top:58%;grid-template-rows:40px minmax(120px,var(--top)) 5px minmax(120px,1fr);grid-template-columns:var(--l) 5px minmax(0,1fr) 5px var(--r);
+ grid-template-areas:"bar bar bar bar bar" "bin s1 mon s2 ins" "h h h h h" "tl tl tl tl tl";--pn:#232625;--pn2:#2A2E2C;--pn3:#323735;--bd:#3A3F3D;--tx:#D9DEDB;--mut:#8D9893;--ac:#22C88A;--acs:rgba(34,200,138,.16)}
+#edWs.nobin{--l:0px}#edWs.nobin .pbin,#edWs.nobin .s1{display:none}#edWs.noins{--r:0px}#edWs.noins .pins,#edWs.noins .s2{display:none}
+#edWs *{scrollbar-width:thin;scrollbar-color:#4a504d transparent}
+#edWs button{font:inherit;color:inherit}
+.ebar{grid-area:bar;display:flex;align-items:center;gap:4px;padding:0 10px;background:#141615;border-bottom:1px solid var(--bd);min-width:0}
+.ebar .lg{display:flex;align-items:center;gap:6px;margin-left:10px;font:800 15px Alexandria,sans-serif;color:#fff}.ebar .lg svg{width:22px;height:22px;color:var(--ac)}
+.mnu{position:relative}.mnu>button{background:none;border:0;padding:7px 10px;border-radius:6px;cursor:pointer;color:var(--tx)}.mnu>button:hover,.mnu.on>button{background:var(--pn3)}
+.mnu .dd{display:none;position:absolute;top:36px;right:0;min-width:210px;background:#2A2E2C;border:1px solid var(--bd);border-radius:8px;padding:5px;z-index:70;box-shadow:0 14px 40px rgba(0,0,0,.5)}
+.mnu.on .dd{display:block}.mnu .dd button{display:flex;width:100%;justify-content:space-between;gap:12px;background:none;border:0;padding:8px 10px;border-radius:6px;cursor:pointer;text-align:right;color:var(--tx)}
+.mnu .dd button:hover{background:var(--acs)}.mnu .dd hr{border:0;border-top:1px solid var(--bd);margin:4px 0}.mnu .dd .k{color:var(--mut);font-size:11px}
+.ebar .pn{flex:1;min-width:60px;background:transparent;border:1px solid transparent;border-radius:6px;padding:5px 8px;color:#fff;font:500 13px Alexandria,sans-serif;text-align:center}
+.ebar .pn:hover,.ebar .pn:focus{border-color:var(--bd);outline:none}
+.ebtn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;border:1px solid var(--bd);background:var(--pn2);cursor:pointer;color:var(--tx);white-space:nowrap}
+.ebtn svg{width:15px;height:15px}.ebtn.p{background:var(--ac);border-color:var(--ac);color:#04140D;font-weight:600}.ebtn:hover{filter:brightness(1.12)}
+.epanel{background:var(--pn);display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.phd{display:flex;align-items:center;gap:2px;height:32px;padding:0 6px;background:var(--pn2);border-bottom:1px solid var(--bd);flex:none}
+.phd .pt{background:none;border:0;padding:6px 10px;border-radius:5px;cursor:pointer;color:var(--mut);font-size:12px}.phd .pt.on{color:#fff;background:var(--pn3)}
+.phd .sp{flex:1}.phd .ix{background:none;border:0;width:24px;height:24px;border-radius:5px;cursor:pointer;color:var(--mut);display:flex;align-items:center;justify-content:center}.phd .ix:hover{background:var(--pn3);color:#fff}.phd .ix svg{width:14px;height:14px}
+.pbd{flex:1;overflow:auto;min-height:0}
+.pbin{grid-area:bin}.pins{grid-area:ins}.pmon{grid-area:mon;background:#151716}.ptl{grid-area:tl}
+.split{background:#141615;cursor:col-resize;position:relative;z-index:5}.split:hover,.split.drag{background:var(--ac)}.split.h{grid-area:h;cursor:row-resize}.s1{grid-area:s1}.s2{grid-area:s2}
+.mon{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:10px;position:relative}
+#edCv{background:#000;touch-action:none;box-shadow:0 0 0 1px #000,0 10px 40px rgba(0,0,0,.5);display:block}
+.tport{direction:ltr;display:flex;align-items:center;gap:6px;justify-content:center;height:44px;flex:none;border-top:1px solid var(--bd);background:var(--pn);padding:0 10px}
+.tport button{width:32px;height:32px;border-radius:6px;border:0;background:none;cursor:pointer;color:var(--tx);display:flex;align-items:center;justify-content:center}.tport button:hover{background:var(--pn3)}
+.tport button svg{width:18px;height:18px}.tport #edPlay{width:38px;height:38px;border-radius:50%;background:var(--ac);color:#04140D}.tport #edPlay svg{width:20px;height:20px}
+.tc{font:600 13px 'JetBrains Mono',monospace;color:var(--ac);direction:ltr;min-width:96px;text-align:center}.tc2{font:12px 'JetBrains Mono',monospace;color:var(--mut);direction:ltr}
+.exb{height:3px;background:var(--pn3);flex:none;display:none}.exb i{display:block;height:100%;width:0;background:var(--ac)}#edExHint{font-size:11px;color:var(--mut);text-align:center;padding:0 8px 4px;flex:none}
+.bingrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;padding:10px}
+.bit{background:var(--pn2);border:1px solid var(--bd);border-radius:8px;overflow:hidden;cursor:grab;position:relative}.bit:hover{border-color:var(--ac)}
+.bit .th{aspect-ratio:16/10;background:#111 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--ac)}.bit .th svg{width:26px;height:26px}
+.bit .nm{padding:5px 7px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bit .du{position:absolute;top:4px;left:4px;font:10px 'JetBrains Mono',monospace;background:rgba(0,0,0,.65);padding:1px 5px;border-radius:4px;direction:ltr}
+.bdrop{margin:10px;border:1.5px dashed var(--bd);border-radius:10px;padding:16px;text-align:center;color:var(--mut);cursor:pointer;font-size:12px}.bdrop:hover,.bdrop.ov{border-color:var(--ac);color:var(--tx)}
+.ellist{display:flex;flex-direction:column;gap:6px;padding:10px}.ellist button{display:flex;align-items:center;gap:10px;padding:10px;border-radius:8px;border:1px solid var(--bd);background:var(--pn2);cursor:grab;text-align:right;color:var(--tx)}
+.ellist button:hover{border-color:var(--ac)}.ellist button svg{width:18px;height:18px;color:var(--ac);flex:none}.ellist .big{background:var(--acs);border-color:var(--ac);font-weight:600}
+.tlbar{display:flex;align-items:center;gap:6px;height:34px;padding:0 8px;background:var(--pn2);border-bottom:1px solid var(--bd);flex:none}
+.tlbar .tb{width:28px;height:26px;border-radius:5px;border:0;background:none;cursor:pointer;color:var(--mut);display:flex;align-items:center;justify-content:center}.tlbar .tb svg{width:16px;height:16px}.tlbar .tb:hover{color:#fff;background:var(--pn3)}.tlbar .tb.on{color:var(--ac);background:var(--acs)}
+.tlbar .sep{width:1px;height:18px;background:var(--bd);margin:0 4px}.tlbar input[type=range]{width:120px;accent-color:var(--ac)}
+.edtl{flex:1;position:relative;overflow:auto;direction:ltr;background:#1E201F;min-height:0}
+.edtl .in{position:relative;min-height:100%}
+.ruler{position:sticky;top:0;height:24px;background:#252826;z-index:6;cursor:pointer;border-bottom:1px solid var(--bd)}
+.ruler span{position:absolute;top:4px;font:10px 'JetBrains Mono',monospace;color:var(--mut);transform:translateX(-50%)}.ruler i{position:absolute;bottom:0;width:1px;height:6px;background:#4a504d}
+.ruler .corner{position:sticky;left:0;display:block;width:${HEADW}px;height:24px;background:#252826;border-right:1px solid var(--bd);z-index:2}
+.row{position:relative;height:42px;border-bottom:1px solid #262928}.row.main{height:54px;background:rgba(34,200,138,.03)}
+.row .trh{position:sticky;left:0;top:0;z-index:5;width:${HEADW}px;height:100%;background:#262928;border-right:1px solid var(--bd);display:flex;align-items:center;gap:2px;padding:0 6px;direction:rtl}
+.row .trh b{font:600 11px 'JetBrains Mono',monospace;color:var(--mut);width:26px;direction:ltr;text-align:center}.row .trh button{width:24px;height:24px;border:0;background:none;border-radius:5px;cursor:pointer;color:var(--mut);display:flex;align-items:center;justify-content:center}
+.row .trh button svg{width:14px;height:14px}.row .trh button.off{color:#E5484D}.row .trh button:hover{background:var(--pn3)}
+.row.hid .blk{opacity:.35}.row.lck .blk{cursor:not-allowed}
+.blk{position:absolute;top:3px;bottom:3px;border-radius:6px;color:#fff;font-size:11px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 12px;display:flex;align-items:center;cursor:grab;box-sizing:border-box;border:1px solid rgba(255,255,255,.12);user-select:none;-webkit-user-select:none;direction:rtl}
+.blk.sel{border:2px solid #fff;box-shadow:0 0 0 1px var(--ac)}.blk .h{position:absolute;top:0;bottom:0;width:9px;background:rgba(255,255,255,.18);cursor:ew-resize}.blk .h.l{left:0}.blk .h.r{right:0}.blk .h:hover{background:rgba(255,255,255,.45)}
+.blk .tr{position:absolute;left:0;top:0;bottom:0;width:5px;background:repeating-linear-gradient(45deg,#fff 0 3px,transparent 3px 6px);opacity:.6}
+.edtl.razor .blk{cursor:crosshair}
+#edPh{position:absolute;top:0;bottom:0;width:1px;background:#FF5A5F;z-index:7;pointer-events:none}#edPh::before{content:"";position:absolute;top:0;left:-6px;border:6px solid transparent;border-top:9px solid #FF5A5F}
+.snapl{position:absolute;top:0;bottom:0;width:1px;background:#FFD43B;z-index:8;pointer-events:none;display:none}
+.pins .pbd{padding:12px}.pins h2{font:500 14px Alexandria,sans-serif;margin:0 0 10px;color:#fff}
+#edWs .f label{font-size:11px;color:var(--mut)}#edWs .f input[type=text],#edWs .f textarea,#edWs .f select{background:#1B1D1C;border:1px solid var(--bd);border-radius:6px;padding:8px;font-size:13px;color:var(--tx);width:100%}
+#edWs .hint{color:var(--mut);font-size:11px}#edWs .btn{min-height:32px;padding:6px 12px;font-size:12px;border-radius:6px}#edWs .btn.g{background:var(--pn2);border-color:var(--bd);color:var(--tx)}#edWs .btn.t{background:var(--acs);color:var(--ac)}
+.etabs{display:flex;gap:2px;overflow-x:auto;margin:-12px -12px 12px;padding:6px;background:var(--pn2);border-bottom:1px solid var(--bd);scrollbar-width:none}.etabs button{flex:none;padding:6px 10px;border-radius:5px;border:0;background:none;cursor:pointer;font-size:12px;color:var(--mut)}.etabs button.on{background:var(--pn3);color:#fff}
+.prow{display:grid;grid-template-columns:84px minmax(0,1fr) 48px;gap:8px;align-items:center;margin-bottom:8px;font-size:12px;color:var(--mut)}
+.prow input[type=number]{width:100%;background:#1B1D1C;border:1px solid var(--bd);border-radius:6px;padding:5px;font-size:12px;color:var(--tx)}.prow input[type=range]{accent-color:var(--ac)}
+.prow output{font:11px 'JetBrains Mono',monospace;color:var(--tx);text-align:left}.prow input[type=color]{width:100%;height:26px;border:1px solid var(--bd);border-radius:6px;background:none;padding:1px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:4px;margin-bottom:10px}.pgrid button{padding:7px 4px;border-radius:6px;border:1px solid var(--bd);background:var(--pn2);cursor:pointer;font-size:11px;color:var(--tx)}.pgrid button.on{border-color:var(--ac);background:var(--acs);color:#fff}
+.kfl{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}.kfl button{padding:5px 8px;border-radius:6px;border:1px solid var(--bd);background:var(--pn2);font:11px 'JetBrains Mono',monospace;cursor:pointer;color:var(--tx)}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:80;display:none;align-items:center;justify-content:center}.sheet.on{display:flex}
+.sheet .box{background:#232625;color:var(--tx);border:1px solid #3A3F3D;border-radius:12px;padding:18px;width:min(520px,94vw);max-height:84vh;overflow:auto}.sheet h2{color:#fff}
+.plist{display:flex;flex-direction:column;gap:6px;margin:12px 0}.plist .pi{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:#2A2E2C;border:1px solid #3A3F3D}.plist .pi b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.empty{color:var(--mut)}
+.mtabs{display:none}
+@media (max-width:900px){
+ #edWs{grid-template-columns:minmax(0,1fr);grid-template-rows:40px minmax(160px,var(--top)) 5px minmax(130px,1fr) 36px minmax(0,34vh);grid-template-areas:"bar" "mon" "h" "tl" "mt" "pp";--top:38%}
+ #edWs .s1,#edWs .s2{display:none}.pbin,.pins{grid-area:pp;display:none}#edWs[data-mt="bin"] .pbin,#edWs[data-mt="ins"] .pins{display:flex}
+ .mtabs{grid-area:mt;display:flex;background:#141615;border-top:1px solid var(--bd)}.mtabs button{flex:1;border:0;background:none;color:var(--mut);cursor:pointer;font-size:12px}.mtabs button.on{color:var(--ac);box-shadow:inset 0 -2px var(--ac)}
+ .ebar{overflow-x:auto;gap:2px;padding:0 6px}.ebar .mnu>button{padding:6px 5px}.ebar .lg,#edSaved,.ebar .pn,#edProjects{display:none}.ebtn .tx{display:none}.tlbar input[type=range]{width:64px}.tlbar{overflow-x:auto}
+ #edFirst,#edLast,#edDur,.tport>span[style]{display:none}.tc{min-width:0;font-size:12px}.mnu .dd{position:fixed;top:40px;right:6px}
+ #edWs{padding-bottom:var(--sab)}
+}`;
   document.head.appendChild(s);
 }
+const HEADW = 112, OFF = HEADW + 8;
+let curTool = 'sel', snapOn = true;
+const MORE_ICONS = { eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', mute: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l4 6M21 9l-4 6"/>', vol: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 8a5 5 0 0 1 0 8"/>',
+  sel: '<path d="M5 3l14 8-6 2-2 6z"/>', razor: '<circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.5 8.5L20 18M8.5 15.5L20 6"/>', magnet: '<path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4z"/>', back: '<path d="M15 6l-6 6 6 6"/>', panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>', first: '<path d="M6 5v14M18 6l-8 6 8 6z"/>', last: '<path d="M18 5v14M6 6l8 6-8 6z"/>', prev: '<path d="M14 6l-6 6 6 6"/>', next: '<path d="M10 6l6 6-6 6"/>', fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>' };
+Object.assign(ICON, MORE_ICONS);
+const LS2 = { get: (k, d) => { try { const v = localStorage.getItem('ein_ed_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem('ein_ed_' + k, JSON.stringify(v)); } catch (e) { } } };
 function buildUI() {
   const sec = document.getElementById('p-edit');
-  sec.innerHTML = `<div class="eyebrow"><span class="num">02</span> · المونتاج</div>
-<div class="edtop"><input class="pn" id="edName" aria-label="اسم المشروع"><button class="btn g" id="edProjects">${ic('folder')}مشاريعي</button><button class="btn p" id="edExport">${ic('dl')}صدّر</button></div>
-<div class="ed"><div style="min-width:0;display:flex;flex-direction:column;gap:10px">
- <div class="edstage"><canvas id="edCv"></canvas>
-  <div class="edctl"><button class="ghost" id="edUndo" aria-label="تراجع">${ic('undo')}</button><button id="edPlay" aria-label="تشغيل"></button><button class="ghost" id="edRedo" aria-label="إعادة">${ic('redo')}</button><span class="num" id="edTime" style="font-size:13px;color:var(--dim);min-width:110px;text-align:center"></span></div>
-  <div class="bar" style="width:100%;display:none" id="edExBar"><i></i></div><div class="hint" id="edExHint"></div>
+  sec.innerHTML = `<div id="edWs" data-mt="bin">
+ <div class="ebar">
+  <button class="ebtn" id="edBack" title="رجوع للستوديو">${ic('back')}<span class="tx">الستوديو</span></button>
+  <div class="lg"><svg><use href="#i-logo"/></svg><span>المحرر</span></div>
+  <div class="mnu" data-m="file"><button>ملف</button><div class="dd">
+   <button data-c="new">مشروع جديد</button><button data-c="projects">مشاريعي</button><hr><button data-c="media">استيراد وسائط</button><button data-c="snap">صورة من الإطار الحالي</button><hr><button data-c="export">تصدير الفيديو</button></div></div>
+  <div class="mnu" data-m="edit"><button>تعديل</button><div class="dd">
+   <button data-c="undo">تراجع</button><button data-c="redo">إعادة</button><hr><button data-c="split">قص عند المؤشر <span class="k">S</span></button><button data-c="dup">نسخ المقطع</button><button data-c="del">حذف <span class="k">Del</span></button></div></div>
+  <div class="mnu" data-m="ins"><button>إدراج</button><div class="dd">
+   <button data-c="scenes">مشاهد إعلان</button><button data-c="text">نص</button><button data-c="title">عناوين جاهزة</button><button data-c="logo">شعار عين</button><button data-c="shape">شكل</button><button data-c="music">صوت أو موسيقى</button><hr><button data-c="cap">ترجمة تلقائية</button></div></div>
+  <div class="mnu" data-m="view"><button>عرض</button><div class="dd">
+   <button data-c="tbin">إظهار أو إخفاء المكتبة</button><button data-c="tins">إظهار أو إخفاء الخصائص</button><hr><button data-c="layout">رجّع ترتيب اللوحات</button></div></div>
+  <input class="pn" id="edName" aria-label="اسم المشروع"><span id="edSaved" style="font-size:11px;color:#8D9893;white-space:nowrap">انحفظ</span>
+  <button class="ebtn" id="edProjects">${ic('folder')}<span class="tx">مشاريعي</span></button>
+  <button class="ebtn p" id="edExport">${ic('dl')}<span class="tx">تصدير</span></button>
  </div>
- <div class="edtools" id="edTools">
-  <button data-a="scenes">${ic('title')}مشاهد إعلان</button><button data-a="media">${ic('add')}وسائط</button><button data-a="text">${ic('text')}نص</button><button data-a="title">${ic('title')}عناوين</button><button data-a="logo">${ic('logo')}الشعار</button><button data-a="shape">${ic('shape')}شكل</button><button data-a="music">${ic('music')}صوت</button><button data-a="cap">${ic('cap')}ترجمة تلقائية</button><button data-a="split">${ic('split')}قص</button><button data-a="dup">${ic('dup')}نسخ</button><button data-a="del">${ic('del')}حذف</button><button data-a="zout">${ic('zout')}تصغير</button><button data-a="zin">${ic('zin')}تكبير</button><button data-a="snap">${ic('img')}صورة</button>
- </div>
- <div class="edtl" id="edTl"><div class="in" id="edTlIn"></div></div>
+ <section class="epanel pbin"><div class="phd"><button class="pt on" data-bt="media">الوسائط</button><button class="pt" data-bt="el">العناصر</button><button class="pt" data-bt="scn">مشاهد</button><button class="pt" data-bt="hist">السجل</button><span class="sp"></span><button class="ix" data-c="tbin" title="إخفاء">${ic('panel')}</button></div><div class="pbd" id="edBin"></div></section>
+ <div class="split s1" data-sp="l"></div>
+ <section class="epanel pmon"><div class="mon" id="edMon"><canvas id="edCv"></canvas></div><div class="exb" id="edExBar"><i></i></div><div id="edExHint"></div>
+  <div class="tport"><span class="tc2" id="edDur">00:00:00</span><span style="flex:1"></span>
+   <button id="edUndo" title="تراجع">${ic('undo')}</button><button id="edFirst" title="البداية">${ic('first')}</button><button id="edPrevF" title="إطار لورا">${ic('prev')}</button><button id="edPlay" title="تشغيل"></button><button id="edNextF" title="إطار لگدام">${ic('next')}</button><button id="edLast" title="النهاية">${ic('last')}</button><button id="edRedo" title="إعادة">${ic('redo')}</button>
+   <span style="flex:1"></span><span class="tc" id="edTime">00:00:00:00</span></div></section>
+ <div class="split s2" data-sp="r"></div>
+ <section class="epanel pins"><div class="phd"><span class="pt on">الخصائص</span><span class="sp"></span><button class="ix" data-c="tins" title="إخفاء">${ic('panel')}</button></div><div class="pbd" id="edProps"></div></section>
+ <div class="split h" data-sp="t"></div>
+ <section class="epanel ptl"><div class="tlbar">
+   <button class="tb on" data-tool="sel" title="تحديد">${ic('sel')}</button><button class="tb" data-tool="razor" title="قص بالضغط على المقطع">${ic('razor')}</button><span class="sep"></span>
+   <button class="tb on" id="edSnap" title="المغناطيس">${ic('magnet')}</button><span class="sep"></span>
+   <button class="tb" data-c="split" title="قص عند المؤشر">${ic('split')}</button><button class="tb" data-c="dup" title="نسخ">${ic('dup')}</button><button class="tb" data-c="del" title="حذف">${ic('del')}</button>
+   <span style="flex:1"></span><button class="tb" data-c="zfit" title="التايم لاين كله">${ic('fit')}</button><button class="tb" data-c="zout">${ic('zout')}</button><input type="range" id="edZoom" min="8" max="400" value="60" aria-label="تكبير التايم لاين"><button class="tb" data-c="zin">${ic('zin')}</button></div>
+  <div class="edtl" id="edTl"><div class="in" id="edTlIn"></div></div></section>
+ <nav class="mtabs"><button data-mt="bin" class="on">المكتبة</button><button data-mt="ins">الخصائص</button></nav>
 </div>
-<div class="edprops" id="edProps"></div></div>
 <input type="file" id="edFile" accept="video/*,image/*,audio/*" multiple hidden><input type="file" id="edAudio" accept="audio/*,video/*" hidden>
 <div class="sheet" id="edSheet"><div class="box" id="edSheetBox"></div></div>`;
-  cv = $e('#edCv'); ctx = cv.getContext('2d');
+  cv = $e('#edCv'); ctx = cv.getContext('2d'); const ws = $e('#edWs');
+  // layout memory
+  const L = LS2.get('layout', {}); if (L.l != null) ws.style.setProperty('--l', L.l + 'px'); if (L.r != null) ws.style.setProperty('--r', L.r + 'px'); if (L.t != null) ws.style.setProperty('--top', L.t + 'px'); if (L.nobin) ws.classList.add('nobin'); if (L.noins) ws.classList.add('noins');
+  const saveL = () => LS2.set('layout', { l: parseInt(ws.style.getPropertyValue('--l')) || undefined, r: parseInt(ws.style.getPropertyValue('--r')) || undefined, t: parseInt(ws.style.getPropertyValue('--top')) || undefined, nobin: ws.classList.contains('nobin'), noins: ws.classList.contains('noins') });
+  ws.querySelectorAll('.split').forEach(sp => sp.addEventListener('pointerdown', e => { e.preventDefault(); sp.setPointerCapture(e.pointerId); sp.classList.add('drag'); const k = sp.dataset.sp, r = ws.getBoundingClientRect();
+    const mv = ev => { if (k === 'l') ws.style.setProperty('--l', Math.round(Math.min(560, Math.max(160, r.right - ev.clientX))) + 'px'); else if (k === 'r') ws.style.setProperty('--r', Math.round(Math.min(620, Math.max(220, ev.clientX - r.left))) + 'px'); else ws.style.setProperty('--top', Math.round(Math.min(r.height - 170, Math.max(160, ev.clientY - r.top - 40))) + 'px'); fitMonitor(); };
+    const up = () => { sp.classList.remove('drag'); sp.removeEventListener('pointermove', mv); sp.removeEventListener('pointerup', up); saveL(); renderTimeline(); }; sp.addEventListener('pointermove', mv); sp.addEventListener('pointerup', up); }));
+  const cmd = c => { ws.querySelectorAll('.mnu').forEach(m => m.classList.remove('on'));
+    if (c === 'tbin') { ws.classList.toggle('nobin'); saveL(); setTimeout(fitMonitor, 30); } else if (c === 'tins') { ws.classList.toggle('noins'); saveL(); setTimeout(fitMonitor, 30); }
+    else if (c === 'layout') { ['--l', '--r', '--top'].forEach(v => ws.style.removeProperty(v)); ws.classList.remove('nobin', 'noins'); LS2.set('layout', {}); setTimeout(() => { fitMonitor(); renderTimeline(); }, 30); }
+    else if (c === 'new') openProject(newProject(E.proj?.aspect || '9:16')); else if (c === 'projects') openProjects(); else if (c === 'export') openExport(); else if (c === 'undo') undo(); else if (c === 'redo') redo();
+    else if (c === 'zfit') { const w = $e('#edTl').clientWidth - OFF - 30; E.pps = clamp(w / projDur(), 8, 400); $e('#edZoom').value = E.pps; renderTimeline(); } else tool(c); };
+  ws.addEventListener('click', e => { const m = e.target.closest('.mnu>button'); if (m) { const mn = m.parentElement, on = mn.classList.contains('on'); ws.querySelectorAll('.mnu').forEach(x => x.classList.remove('on')); if (!on) mn.classList.add('on'); return; }
+    const c = e.target.closest('[data-c]'); if (c && !c.closest('#edProps')) { cmd(c.dataset.c); return; } if (!e.target.closest('.mnu')) ws.querySelectorAll('.mnu').forEach(x => x.classList.remove('on'));
+    const t = e.target.closest('[data-tool]'); if (t) { curTool = t.dataset.tool; ws.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b === t)); $e('#edTl').classList.toggle('razor', curTool === 'razor'); }
+    const bt = e.target.closest('[data-bt]'); if (bt) { ws.querySelectorAll('[data-bt]').forEach(b => b.classList.toggle('on', b === bt)); renderBin(); }
+    const mt = e.target.closest('[data-mt]'); if (mt && mt.tagName === 'BUTTON') { ws.dataset.mt = mt.dataset.mt; ws.querySelectorAll('.mtabs button').forEach(b => b.classList.toggle('on', b === mt)); } });
+  $e('#edSnap').onclick = () => { snapOn = !snapOn; $e('#edSnap').classList.toggle('on', snapOn); };
+  $e('#edZoom').oninput = e => { E.pps = +e.target.value; renderTimeline(); };
+  $e('#edBack').onclick = () => go('posts');
   $e('#edPlay').onclick = () => E.playing ? pause() : play(); $e('#edUndo').onclick = undo; $e('#edRedo').onclick = redo;
+  $e('#edFirst').onclick = () => seek(0); $e('#edLast').onclick = () => seek(projDur()); $e('#edPrevF').onclick = () => seek(E.t - 1 / 30); $e('#edNextF').onclick = () => seek(E.t + 1 / 30);
   $e('#edName').oninput = e => { E.proj.name = e.target.value; scheduleSave(); };
   $e('#edProjects').onclick = openProjects; $e('#edExport').onclick = openExport;
-  $e('#edTools').onclick = e => { const b = e.target.closest('button'); if (b) tool(b.dataset.a); };
   $e('#edFile').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; for (const f of fs) await importFile(f); };
   $e('#edAudio').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) await importFile(f, true); };
-  bindCanvas(); bindTimeline(); updPlayBtn();
+  new ResizeObserver(fitMonitor).observe($e('#edMon'));
+  bindCanvas(); bindTimeline(); bindBin(); updPlayBtn();
   document.addEventListener('keydown', e => { if (!document.getElementById('p-edit').classList.contains('on') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
-    if (e.code === 'Space') { e.preventDefault(); E.playing ? pause() : play(); } else if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (e.key === 'Delete' || e.key === 'Backspace') tool('del'); else if (e.key === 's' && !e.ctrlKey) tool('split'); });
+    if (e.code === 'Space') { e.preventDefault(); E.playing ? pause() : play(); } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+    else if (e.key === 'Delete' || e.key === 'Backspace') tool('del'); else if (e.key === 's' || e.key === 'س') tool('split'); else if (e.key === 'c' || e.key === 'ؤ') ws.querySelector('[data-tool=razor]').click(); else if (e.key === 'v' || e.key === 'ر') ws.querySelector('[data-tool=sel]').click();
+    else if (e.key === 'ArrowLeft') seek(E.t - (e.shiftKey ? 1 : 1 / 30)); else if (e.key === 'ArrowRight') seek(E.t + (e.shiftKey ? 1 : 1 / 30)); else if (e.key === 'Home') seek(0); else if (e.key === 'End') seek(projDur()); });
 }
+function fitMonitor() { const m = $e('#edMon'); if (!m || !E.proj) return; const W = m.clientWidth - 20, H = m.clientHeight - 20, r = Math.min(W / E.proj.w, H / E.proj.h); cv.style.width = Math.max(40, E.proj.w * r) + 'px'; cv.style.height = Math.max(40, E.proj.h * r) + 'px'; }
+const tcode = s => { s = Math.max(0, s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = Math.floor(s % 60), f = Math.floor((s % 1) * 30); return [h, m, x, f].map(v => String(v).padStart(2, '0')).join(':'); };
+/* ---------- media bin ---------- */
+function binTab() { return $e('#edWs [data-bt].on')?.dataset.bt || 'media'; }
+function projAssets() { const ids = new Set([...(E.proj.assets || []), ...E.proj.clips.map(c => c.src).filter(Boolean)]); return [...ids].map(id => E.assets[id]).filter(Boolean); }
+function thumbOf(a) { if (a.thumb || a._thb) return a.thumb; if (a.type === 'image') return a.thumb = a.url; if (a.type !== 'video') return '';
+  a._thb = true; const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.src = a.url; v.onloadeddata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 3); }; v.onseeked = () => { const c = document.createElement('canvas'); c.width = 200; c.height = 125; const g = c.getContext('2d'), r = Math.max(200 / v.videoWidth, 125 / v.videoHeight); g.drawImage(v, (200 - v.videoWidth * r) / 2, (125 - v.videoHeight * r) / 2, v.videoWidth * r, v.videoHeight * r); a.thumb = c.toDataURL('image/jpeg', .7); renderBin(); }; return ''; }
+function renderBin() { const B = $e('#edBin'); if (!B || !E.proj) return; const tab = binTab(); const S = window.EIN_SCENES;
+  if (tab === 'media') { const as = projAssets(); B.innerHTML = `<div class="bdrop" id="edDrop">اسحب ملفات هنا أو دوس حتى تختار فيديو أو صورة أو صوت</div><div class="bingrid">${as.map(a => { const th = thumbOf(a); return `<div class="bit" draggable="true" data-asset="${a.id}" title="دبل كلك حتى تضيفه"><div class="th" style="${th ? `background-image:url('${th}')` : ''}">${th ? '' : ic(a.type === 'audio' ? 'music' : a.type === 'video' ? 'play' : 'img')}</div>${a.type !== 'image' ? `<span class="du">${fmt(a.dur).replace(/\.\d$/, '')}</span>` : ''}<div class="nm">${escH(a.name)}</div></div>`; }).join('')}</div>${as.length ? '' : '<div class="empty" style="padding:0 12px;font-size:12px">لحد الآن ماكو وسائط بهذا المشروع.</div>'}`; }
+  else if (tab === 'el') B.innerHTML = `<div class="ellist">${[['text', 'text', 'نص'], ['t0', 'title', 'عنوان رئيسي'], ['t1', 'title', 'آية'], ['t2', 'title', 'كتابة حرف حرف'], ['t3', 'title', 'اسم وتعريف'], ['t4', 'title', 'ترجمة'], ['t5', 'title', 'تابع عين'], ['logo', 'logo', 'شعار عين'], ['shape', 'shape', 'شكل'], ['music', 'music', 'صوت أو موسيقى'], ['cap', 'cap', 'ترجمة تلقائية بالذكاء']].map(([k, i, n]) => `<button data-el="${k}" draggable="true">${ic(i)}${n}</button>`).join('')}</div>`;
+  else if (tab === 'hist') { const tm = t => new Date(t).toLocaleTimeString('ar-IQ', { hour: 'numeric', minute: '2-digit' }); const V = E.proj.versions || [];
+    B.innerHTML = `<div class="ellist"><button class="big" data-hv="save">${ic('dl')}احفظ نسخة من الشغل هسه</button>${V.map((v, i) => `<button data-hv="v${i}"><span style="flex:1">${escH(v.name)}</span><span class="tc2">${tm(v.t)}</span></button>`).join('')}</div>
+    <div style="padding:0 12px 4px;font-size:11px;color:var(--mut)">الخطوات، دوس على أي خطوة حتى ترجع لقبلها. تبقى محفوظة حتى لو سديت الموقع.</div><div class="ellist">${E.undo.map((u, i) => [u, i]).reverse().map(([u, i]) => `<button data-hs="${i}"><span style="flex:1">${escH(u.l || 'تعديل')}</span><span class="tc2">${u.t ? tm(u.t) : ''}</span></button>`).join('') || '<div class="empty" style="font-size:12px">ماكو خطوات لحد الآن.</div>'}</div>`; }
+  else B.innerHTML = `<div class="ellist"><button class="big" data-el="promo">${ic('title')}إعلان كامل بخطوة وحدة</button>${S ? Object.entries(S.TYPES).map(([k, v]) => `<button data-el="sc:${k}" draggable="true">${ic('title')}${v.n}</button>`).join('') : ''}</div>`;
+}
+const TITLE_MAKERS = () => [() => textClip('عنوان *قوي*', { name: 'عنوان', tf: { x: 0, y: -E.proj.h * .12, scale: 1, rot: 0, opacity: 1 }, anim: { in: 'pop', out: 'fade', dur: .6, loop: 'none' }, text: { size: 120 } }), () => textClip('ألا بذكر الله تطمئن القلوب', { name: 'آية', dur: 6, anim: { in: 'blur', out: 'fade', dur: 1, loop: 'none' }, text: { font: 'q', size: 96 } }), () => textClip('الحياة اختيار', { name: 'كتابة', anim: { in: 'type', out: 'fade', dur: 1.6, loop: 'none' }, text: { size: 100 } }), () => textClip('اسم الضيف\nتعريف قصير', { name: 'اسم', tf: { x: 0, y: E.proj.h * .3, scale: 1, rot: 0, opacity: 1 }, anim: { in: 'right', out: 'left', dur: .5, loop: 'none' }, text: { size: 56, box: true, font: 'm' } }), () => textClip('سطر ترجمة', { name: 'ترجمة', cap: true, tf: { x: 0, y: E.proj.h * .25, scale: 1, rot: 0, opacity: 1 }, anim: { in: 'none', out: 'none', dur: .2, loop: 'none' }, text: { size: 64, box: true } }), () => textClip('تابع *عين*\nحتى توصلك الفكرة الجاية', { name: 'تابع', dur: 3, anim: { in: 'up', out: 'fade', dur: .6, loop: 'pulse' }, text: { size: 80 } })];
+function makeEl(k, at, track) { // returns clip or runs action
+  let c = null; if (k === 'text') c = textClip('اكتب هنا'); else if (/^t\d$/.test(k)) c = TITLE_MAKERS()[+k[1]](); else if (k === 'logo') c = baseClip('logo', { name: 'شعار عين', size: 300, color: BRAND.em, tf: { x: 0, y: -E.proj.h * .28, scale: 1, rot: 0, opacity: 1 }, anim: { in: 'draw', out: 'fade', dur: 1.2, loop: 'none' } });
+  else if (k.startsWith('sc:')) c = sceneClip({ type: k.slice(3), logo: E.proj.theme === 'am' ? 'am' : 'ein' }); else { tool(k === 'promo' ? 'scenes' : k); if (k === 'promo') setTimeout(openPromo, 0); return; }
+  if (at != null) c.start = at; if (track != null && c.track !== 0) c.track = track; addClip(c); if (track != null && c.track !== 0 && track > 0 && track < 100) { const busy = E.proj.clips.some(x => x !== c && x.track === track && x.start < c.start + c.dur && c.start < x.start + x.dur); if (!busy) { c.track = track; changed(); } } }
+function bindBin() { const B = $e('#edBin');
+  B.addEventListener('click', e => { if (e.target.closest('#edDrop')) return $e('#edFile').click();
+    const hs = e.target.closest('[data-hs]'); if (hs) { const i = +hs.dataset.hs; const target = E.undo[i]; const cur = { s: snapP(), l: 'رجوع لـ: ' + (target.l || ''), t: Date.now() }; E.redo = []; E.undo = E.undo.slice(0, i); E.undo.push(cur); restoreP(stOf(target)); afterLoad(); scheduleSave(); toast('رجعت لقبل: ' + (target.l || 'الخطوة')); return; }
+    const hv = e.target.closest('[data-hv]'); if (hv) { if (hv.dataset.hv === 'save') { const nm = prompt('اسم النسخة', 'نسخة ' + ((E.proj.versions || []).length + 1)); if (!nm) return; const snap = JSON.parse(JSON.stringify(E.proj)); delete snap.versions; (E.proj.versions = E.proj.versions || []).unshift({ name: nm, t: Date.now(), s: JSON.stringify(snap) }); E.proj.versions = E.proj.versions.slice(0, 20); scheduleSave(); renderBin(); toast('انحفظت النسخة'); }
+      else { const v = (E.proj.versions || [])[+hv.dataset.hv.slice(1)]; if (v && confirm('ترجع لنسخة «' + v.name + '»؟ الشغل الحالي يبقى بالسجل.')) { commit('قبل الرجوع لنسخة'); const vs = E.proj.versions; E.proj = JSON.parse(v.s); E.proj.versions = vs; afterLoad(); scheduleSave(); } } return; } const el = e.target.closest('[data-el]'); if (el) makeEl(el.dataset.el); });
+  B.addEventListener('dblclick', e => { const a = e.target.closest('[data-asset]'); if (a) addAssetClip(E.assets[a.dataset.asset]); });
+  B.addEventListener('dragstart', e => { const a = e.target.closest('[data-asset]'), el = e.target.closest('[data-el]'); if (a) e.dataTransfer.setData('text/plain', 'asset:' + a.dataset.asset); else if (el) e.dataTransfer.setData('text/plain', 'el:' + el.dataset.el); });
+  B.addEventListener('dragover', e => { const d = e.target.closest('#edDrop'); if (d) { e.preventDefault(); d.classList.add('ov'); } }); B.addEventListener('dragleave', e => e.target.closest('#edDrop')?.classList.remove('ov'));
+  B.addEventListener('drop', async e => { const d = e.target.closest('#edDrop'); if (!d) return; e.preventDefault(); d.classList.remove('ov'); for (const f of e.dataTransfer.files) { const a = await addAsset(f, f.name); } renderBin(); });
+  const tl = $e('#edTl'); tl.addEventListener('dragover', e => e.preventDefault());
+  tl.addEventListener('drop', async e => { e.preventDefault(); const x = e.clientX - tl.getBoundingClientRect().left + tl.scrollLeft, at = Math.max(0, (x - OFF) / E.pps); const row = e.target.closest('.row'); const tr = row ? +row.dataset.tr : null;
+    if (e.dataTransfer.files.length) { for (const f of e.dataTransfer.files) { E.t = at; await importFile(f); } return; }
+    const d = e.dataTransfer.getData('text/plain'); if (d.startsWith('asset:')) addAssetClip(E.assets[d.slice(6)], at, tr); else if (d.startsWith('el:')) makeEl(d.slice(3), at, tr); });
+}
+function addAssetClip(a, at, tr) { if (!a) return; const t0 = at != null ? at : E.t;
+  if (a.type === 'audio') addClip(baseClip('audio', { src: a.id, name: a.name, start: t0, dur: a.dur, track: 100, anim: { in: 'none', out: 'none', dur: .5, loop: 'none' } }));
+  else if (a.type === 'video' && (tr == null || tr === 0)) addClip(baseClip('video', { src: a.id, name: a.name, track: 0, dur: a.dur, anim: { in: 'none', out: 'none', dur: .5, loop: 'none' } }));
+  else { const main = tr === 0 || (tr == null && a.type === 'image' && !mainClips().length); addClip(baseClip(a.type, { src: a.id, name: a.name, start: t0, track: main ? 0 : 1, dur: a.type === 'video' ? a.dur : 4, fit: main ? 'cover' : 'contain', anim: main ? { in: 'none', out: 'none', dur: .5, loop: 'none' } : { in: 'pop', out: 'fade', dur: .5, loop: 'none' }, tf: { x: 0, y: 0, scale: main ? 1 : .55, rot: 0, opacity: 1 } })); }
+  seek(E.t); }
 async function importFile(f, asAudio) {
   toast('دا يضيف ' + f.name); const a = await addAsset(f, f.name); const W = E.proj.w;
   if (a.type === 'audio' || asAudio) addClip(baseClip('audio', { src: a.id, name: f.name, start: E.t, dur: a.dur, track: 100, anim: { in: 'none', out: 'none', dur: .5, loop: 'none' } }));
@@ -300,6 +434,7 @@ async function importFile(f, asAudio) {
 function textClip(v, o = {}) { return baseClip('text', Object.assign({ name: 'نص', dur: 4, text: Object.assign({ value: v, font: 'h', size: 90, color: '#FFFFFF', hi: BRAND.em, align: 'center', box: false, boxColor: '#0A0C0B', boxOp: .75, stroke: 0, strokeColor: '#000000', shadow: true, width: 0 }, o.text || {}) }, o, { text: Object.assign({ value: v, font: 'h', size: 90, color: '#FFFFFF', hi: BRAND.em, align: 'center', box: false, boxColor: '#0A0C0B', boxOp: .75, stroke: 0, strokeColor: '#000000', shadow: true, width: 0 }, o.text || {}) })); }
 function tool(a) {
   const c = selClip(); const H = E.proj.h;
+  if (a === 'scenes') { const b = $e('#edWs [data-bt=scn]'); if (b && !$e('#edWs').classList.contains('nobin') && innerWidth > 900) { b.click(); return; } }
   if (a === 'media') $e('#edFile').click(); else if (a === 'music') $e('#edAudio').click();
   else if (a === 'text') addClip(textClip('اكتب هنا'));
   else if (a === 'title') openTitles();
@@ -308,15 +443,15 @@ function tool(a) {
   else if (a === 'shape') openShapes();
   else if (a === 'cap') autoCaptions();
   else if (a === 'split') { if (!c) return toast('اختار مقطع أول'); splitClip(c); }
-  else if (a === 'dup') { if (!c) return toast('اختار مقطع أول'); const n = JSON.parse(JSON.stringify(c)); n.id = uid(); n.start = c.start + c.dur; if (n.track !== 0) n.track = freeTrack(n.start, n.dur, n.kind === 'audio'); else n.order = c.order + .5; commit(); E.proj.clips.push(n); normOrder(); E.sel = n.id; changed(); }
-  else if (a === 'del') { if (!c) return; commit(); E.proj.clips = E.proj.clips.filter(x => x.id !== c.id); const m = E.media[c.id]; if (m) { m.el.pause(); delete E.media[c.id]; } E.sel = null; normOrder(); changed(); }
+  else if (a === 'dup') { if (!c) return toast('اختار مقطع أول'); const n = JSON.parse(JSON.stringify(c)); n.id = uid(); n.start = c.start + c.dur; if (n.track !== 0) n.track = freeTrack(n.start, n.dur, n.kind === 'audio'); else n.order = c.order + .5; commit('نسخ مقطع'); E.proj.clips.push(n); normOrder(); E.sel = n.id; changed(); }
+  else if (a === 'del') { if (!c) return; commit('حذف ' + (c.name || '')); E.proj.clips = E.proj.clips.filter(x => x.id !== c.id); const m = E.media[c.id]; if (m) { m.el.pause(); delete E.media[c.id]; } E.sel = null; normOrder(); changed(); }
   else if (a === 'zin') { E.pps = Math.min(400, E.pps * 1.5); renderTimeline(); } else if (a === 'zout') { E.pps = Math.max(8, E.pps / 1.5); renderTimeline(); }
   else if (a === 'snap') { draw(E.t); cv.toBlob(b => saveFile(b, 'ein-frame-' + Date.now() + '.png'), 'image/png'); }
 }
 function normOrder() { mainClips().forEach((c, i) => c.order = i); }
 function splitClip(c) {
   const t = E.t; if (t <= c.start + .05 || t >= c.start + c.dur - .05) return toast('حط المؤشر جوه المقطع');
-  commit(); const d1 = t - c.start, n = JSON.parse(JSON.stringify(c)); n.id = uid(); n.dur = c.dur - d1; n.in = c.in + d1 * c.speed; n.kf = c.kf.filter(k => k.t >= d1).map(k => ({ ...k, t: k.t - d1 }));
+  commit('قص مقطع'); const d1 = t - c.start, n = JSON.parse(JSON.stringify(c)); n.id = uid(); n.dur = c.dur - d1; n.in = c.in + d1 * c.speed; n.kf = c.kf.filter(k => k.t >= d1).map(k => ({ ...k, t: k.t - d1 }));
   n.anim = { ...c.anim, in: 'none' }; n.trans = { type: 'none', dur: .5 }; c.dur = d1; c.kf = c.kf.filter(k => k.t <= d1); c.anim = { ...c.anim, out: 'none' };
   if (c.track === 0) { n.order = c.order + .5; } else n.start = t; E.proj.clips.push(n); normOrder(); E.sel = n.id; changed();
 }
@@ -356,7 +491,7 @@ function openPromo() {
     const feats = v('prFeat').split('\n').map(x => x.split('|').map(y => y.trim())).filter(x => x[0]).slice(0, 5).map((f, i) => ({ title: f[0], sub: f[1] || '', screen: f[0], mode: modes[i % 3], icon: icons[i % 3], card: i % 2 ? '' : 'وصلك جديد', cardSub: f[0], items: modes[i % 3] === 'chart' ? 'هذا الأسبوع | 80\nالأسبوع اللي فات | 55\nقبله | 35' : modes[i % 3] === 'button' ? 'اضغط هنا\nتم' : 'العنصر الأول | 1\nالعنصر الثاني | 2\nالعنصر الثالث | 3' }));
     const grid = feats.slice(0, 4).map((f, i) => f.title + ' | ' + ['book', 'chat', 'heart', 'play'][i]).join('\n');
     const list = window.EIN_SCENES.promo({ logo: logoK, name: v('prName'), tagline: v('prTag'), l1: v('prL1'), l2: v('prL2'), features: feats, grid, g1: 'كلشي', g2: 'بمكان واحد', cta: v('prCta'), handle: v('prHandle') });
-    commit(); E.proj.theme = thk; let ord = Math.max(-1, ...mainClips().map(x => x.order)) + 1; list.forEach(sc => { const c = sceneClip(sc); c.order = ord++; E.proj.clips.push(c); }); E.sel = null; closeSheet(); changed(); seek(0); toast('انسوى الإعلان، شغله وعدل أي مشهد');
+    commit('إعلان كامل'); E.proj.theme = thk; let ord = Math.max(-1, ...mainClips().map(x => x.order)) + 1; list.forEach(sc => { const c = sceneClip(sc); c.order = ord++; E.proj.clips.push(c); }); E.sel = null; closeSheet(); changed(); seek(0); toast('انسوى الإعلان، شغله وعدل أي مشهد');
   });
 }
 function openShapes() {
@@ -369,36 +504,45 @@ function closeSheet() { $e('#edSheet').classList.remove('on'); }
 document.addEventListener('click', e => { const sh = e.target.closest('#edSheet'); if (!sh) return; if (e.target === sh || e.target.closest('[data-x]')) return closeSheet(); sheetFn && sheetFn(e); });
 
 /* ---------------- timeline ---------------- */
+function trState(tr) { E.proj.tstate = E.proj.tstate || {}; return E.proj.tstate[tr] || (E.proj.tstate[tr] = {}); }
 function renderTimeline() {
-  const box = $e('#edTlIn'); if (!box || !E.proj) return; const D = projDur() + 6, pps = E.pps, width = D * pps + 40; box.style.width = width + 'px';
-  const step = pps > 120 ? 1 : pps > 50 ? 2 : pps > 20 ? 5 : 10; let rul = ''; for (let s = 0; s <= D; s += step) rul += `<span style="left:${s * pps + 10}px">${fmt(s).replace(/\.\d$/, '')}</span>`; for (let s = 0; s <= D; s += step / 2) rul += `<i style="left:${s * pps + 10}px"></i>`;
-  const tracks = [...new Set(E.proj.clips.map(c => c.track))].filter(t => t !== 0).sort((a, b) => b - a); const vis = tracks.filter(t => t < 100), aud = tracks.filter(t => t >= 100).sort((a, b) => a - b);
-  const row = tr => `<div class="row" data-tr="${tr}">${E.proj.clips.filter(c => c.track === tr).map(blk).join('')}</div>`;
-  box.innerHTML = `<div class="ruler" id="edRuler">${rul}</div>${vis.map(row).join('')}${row(0)}${aud.map(row).join('')}<div id="edPh"></div>`; updTime();
-  if (!E.proj.clips.length) box.insertAdjacentHTML('beforeend', `<div class="empty" style="direction:rtl">دوس «وسائط» وضيف فيديو أو صورة، أو ابدي بنص.</div>`);
+  const box = $e('#edTlIn'); if (!box || !E.proj) return; const D = projDur() + 8, pps = E.pps, width = D * pps + OFF + 60; box.style.width = width + 'px'; const z = $e('#edZoom'); if (z) z.value = pps;
+  const step = pps > 160 ? .5 : pps > 80 ? 1 : pps > 40 ? 2 : pps > 16 ? 5 : 10; let rul = '<b class="corner"></b>'; for (let s = 0; s <= D; s += step) rul += `<span style="left:${s * pps + OFF}px">${tcode(s).slice(3, 8)}</span>`; for (let s = 0; s <= D; s += step / 4) rul += `<i style="left:${s * pps + OFF}px;height:${Math.abs(s / step - Math.round(s / step)) < .01 ? 9 : 4}px"></i>`;
+  const tracks = [...new Set(E.proj.clips.map(c => c.track))].filter(t => t !== 0); const vis = tracks.filter(t => t < 100).sort((a, b) => b - a); if (!vis.length) vis.push(1); const aud = tracks.filter(t => t >= 100).sort((a, b) => a - b); if (!aud.length) aud.push(100);
+  const row = tr => { const st = trState(tr), au = tr >= 100; const name = tr === 0 ? 'V1' : au ? 'A' + (tr - 99) : 'V' + (tr + 1);
+    return `<div class="row ${tr === 0 ? 'main' : ''} ${st.hide || st.mute ? 'hid' : ''} ${st.lock ? 'lck' : ''}" data-tr="${tr}"><div class="trh"><b>${name}</b><button data-tg="${au ? 'mute' : 'hide'}" class="${(au ? st.mute : st.hide) ? 'off' : ''}" title="${au ? 'كتم المسار' : 'إخفاء المسار'}">${ic(au ? (st.mute ? 'mute' : 'vol') : 'eye')}</button><button data-tg="lock" class="${st.lock ? 'off' : ''}" title="قفل المسار">${ic('lock')}</button></div>${E.proj.clips.filter(c => c.track === tr).map(blk).join('')}</div>`; };
+  box.innerHTML = `<div class="ruler" id="edRuler">${rul}</div>${vis.map(row).join('')}${row(0)}${aud.map(row).join('')}<div id="edPh"></div><div class="snapl" id="edSnapL"></div>`; updTime();
 }
-function blk(c) { const lbl = c.kind === 'scene' ? (c.name + (c.scene.title ? ': ' + c.scene.title : '')) : c.kind === 'text' ? (c.text.value || '').replace(/\*/g, '').replace(/\n/g, ' ') : c.name || c.kind; return `<div class="blk ${c.id === E.sel ? 'sel' : ''}" data-id="${c.id}" style="left:${c.start * E.pps + 10}px;width:${Math.max(16, c.dur * E.pps)}px;background:${KCOL[c.kind]}">${c.track === 0 && c.trans.type !== 'none' ? '<span class="tr"></span>' : ''}<span class="h l"></span>${escH(lbl)}<span class="h r"></span></div>`; }
+function blk(c) { const lbl = c.kind === 'scene' ? (c.name + (c.scene.title ? ': ' + c.scene.title : '')) : c.kind === 'text' ? (c.text.value || '').replace(/\*/g, '').replace(/\n/g, ' ') : c.name || c.kind;
+  const a = E.assets[c.src], th = c.track === 0 && a ? (a.thumb || '') : ''; return `<div class="blk ${c.id === E.sel ? 'sel' : ''}" data-id="${c.id}" style="left:${c.start * E.pps + OFF}px;width:${Math.max(12, c.dur * E.pps)}px;background:${th ? `linear-gradient(90deg,${KCOL[c.kind]}cc,${KCOL[c.kind]}66),url('${th}') left/auto 100% repeat-x` : KCOL[c.kind]}">${c.track === 0 && c.trans.type !== 'none' ? '<span class="tr"></span>' : ''}<span class="h l"></span>${escH(lbl)}<span class="h r"></span></div>`; }
 function bindTimeline() {
-  const tl = $e('#edTl'); let drag = null;
+  const tl = $e('#edTl'); let drag = null; const xAt = e => e.clientX - tl.getBoundingClientRect().left + tl.scrollLeft;
+  const snapT = (t, self) => { if (!snapOn) return [t, null]; const th = 8 / E.pps; let best = null, bd = th; const pts = [E.t, 0]; E.proj.clips.forEach(k => { if (k !== self) pts.push(k.start, k.start + k.dur); }); pts.forEach(p => { const d = Math.abs(p - t); if (d < bd) { bd = d; best = p; } }); return best == null ? [t, null] : [best, best]; };
+  const showSnap = p => { const l = $e('#edSnapL'); if (!l) return; if (p == null) l.style.display = 'none'; else { l.style.display = 'block'; l.style.left = (p * E.pps + OFF) + 'px'; } };
   tl.addEventListener('pointerdown', e => {
-    const x = e.clientX - tl.getBoundingClientRect().left + tl.scrollLeft;
-    const b = e.target.closest('.blk'); if (!b) { if (e.target.closest('#edRuler') || e.target.closest('.row') || e.target.id === 'edTlIn') { seek((x - 10) / E.pps); drag = { mode: 'seek' }; tl.setPointerCapture(e.pointerId); if (!e.target.closest('#edRuler')) { E.sel = null; renderTimeline(); renderProps(); } } return; }
-    const c = E.proj.clips.find(k => k.id === b.dataset.id); if (!c) return; if (E.sel !== c.id) { E.sel = c.id; renderProps(); tl.querySelectorAll('.blk.sel').forEach(z => z.classList.remove('sel')); b.classList.add('sel'); needDraw = true; }
+    const tg = e.target.closest('[data-tg]'); if (tg) { const tr = +tg.closest('.row').dataset.tr, st = trState(tr); st[tg.dataset.tg] = !st[tg.dataset.tg]; renderTimeline(); needDraw = true; scheduleSave(); return; }
+    if (e.target.closest('.trh')) return; const x = xAt(e); const b = e.target.closest('.blk');
+    if (!b) { seek((x - OFF) / E.pps); drag = { mode: 'seek' }; tl.setPointerCapture(e.pointerId); if (!e.target.closest('#edRuler')) { E.sel = null; renderTimeline(); renderProps(); } return; }
+    const c = E.proj.clips.find(k => k.id === b.dataset.id); if (!c) return;
+    if (curTool === 'razor') { E.t = (x - OFF) / E.pps; splitClip(c); seek(E.t); return; }
+    if (E.sel !== c.id) { E.sel = c.id; renderProps(); tl.querySelectorAll('.blk.sel').forEach(z => z.classList.remove('sel')); b.classList.add('sel'); needDraw = true; if (innerWidth <= 900) { const ws = $e('#edWs'); ws.dataset.mt = 'ins'; ws.querySelectorAll('.mtabs button').forEach(z => z.classList.toggle('on', z.dataset.mt === 'ins')); } }
+    if (trState(c.track).lock) return;
     const mode = e.target.classList.contains('l') ? 'l' : e.target.classList.contains('r') ? 'r' : 'move';
-    drag = { mode, c, x0: e.clientX, s0: c.start, d0: c.dur, i0: c.in, moved: false, el: b, tr0: c.track, y0: e.clientY }; tl.setPointerCapture(e.pointerId);
+    drag = { mode, c, x0: e.clientX, s0: c.start, d0: c.dur, i0: c.in, moved: false, el: b, y0: e.clientY }; tl.setPointerCapture(e.pointerId);
   });
   tl.addEventListener('pointermove', e => {
-    if (!drag) return; if (drag.mode === 'seek') { const x = e.clientX - tl.getBoundingClientRect().left + tl.scrollLeft; seek((x - 10) / E.pps); return; }
-    const dx = (e.clientX - drag.x0) / E.pps; if (!drag.moved && Math.abs(e.clientX - drag.x0) < 4 && Math.abs(e.clientY - drag.y0) < 4) return; if (!drag.moved) { commit(); drag.moved = true; }
-    const c = drag.c, a = E.assets[c.src], maxSrc = a && (a.type === 'video' || a.type === 'audio') ? a.dur : Infinity;
-    if (drag.mode === 'move' && c.track !== 0) { c.start = Math.max(0, drag.s0 + dx); const rows = [...tl.querySelectorAll('.row')]; const r = rows.find(rw => { const bb = rw.getBoundingClientRect(); return e.clientY >= bb.top && e.clientY <= bb.bottom; }); if (r) { const tr = +r.dataset.tr; if (tr !== 0 && (tr >= 100) === (c.kind === 'audio')) c.track = tr; } }
-    else if (drag.mode === 'l') { let d = Math.min(dx, drag.d0 - .2); if (maxSrc !== Infinity) d = Math.max(d, -drag.i0 / c.speed); if (c.track !== 0) d = Math.max(d, -drag.s0); c.dur = drag.d0 - d; c.in = drag.i0 + d * c.speed; if (c.track !== 0) c.start = drag.s0 + d; }
-    else if (drag.mode === 'r') { c.dur = clamp(drag.d0 + dx, .2, (maxSrc - c.in) / c.speed); }
-    layoutMain(); drag.el.style.left = (c.start * E.pps + 10) + 'px'; drag.el.style.width = Math.max(16, c.dur * E.pps) + 'px'; needDraw = true; syncMedia(E.t, false);
+    if (!drag) return; if (drag.mode === 'seek') { seek((xAt(e) - OFF) / E.pps); return; }
+    const dx = (e.clientX - drag.x0) / E.pps; if (!drag.moved && Math.abs(e.clientX - drag.x0) < 4 && Math.abs(e.clientY - drag.y0) < 4) return; if (!drag.moved) { commit(drag.mode === 'move' ? 'تحريك مقطع' : 'تعديل طول مقطع'); drag.moved = true; }
+    const c = drag.c, a = E.assets[c.src], maxSrc = a && (a.type === 'video' || a.type === 'audio') ? a.dur : Infinity; let sp = null;
+    if (drag.mode === 'move' && c.track !== 0) { let st = Math.max(0, drag.s0 + dx); const [s1, p1] = snapT(st, c), [e1, p2] = snapT(st + c.dur, c); if (p1 != null) { st = s1; sp = p1; } else if (p2 != null) { st = e1 - c.dur; sp = p2; } c.start = Math.max(0, st);
+      const r = [...tl.querySelectorAll('.row')].find(rw => { const bb = rw.getBoundingClientRect(); return e.clientY >= bb.top && e.clientY <= bb.bottom; }); if (r) { const tr = +r.dataset.tr; if (tr !== 0 && (tr >= 100) === (c.kind === 'audio') && !trState(tr).lock) c.track = tr; } }
+    else if (drag.mode === 'l') { let d = Math.min(dx, drag.d0 - .2); if (c.track !== 0) { const [s1, p] = snapT(drag.s0 + d, c); if (p != null) { d = s1 - drag.s0; sp = p; } } if (maxSrc !== Infinity) d = Math.max(d, -drag.i0 / c.speed); if (c.track !== 0) d = Math.max(d, -drag.s0); c.dur = drag.d0 - d; c.in = drag.i0 + d * c.speed; if (c.track !== 0) c.start = drag.s0 + d; }
+    else if (drag.mode === 'r') { let nd = drag.d0 + dx; const [e1, p] = snapT(c.start + nd, c); if (p != null) { nd = e1 - c.start; sp = p; } c.dur = clamp(nd, .2, (maxSrc - c.in) / c.speed); }
+    showSnap(sp); layoutMain(); drag.el.style.left = (c.start * E.pps + OFF) + 'px'; drag.el.style.width = Math.max(12, c.dur * E.pps) + 'px'; needDraw = true; syncMedia(E.t, false);
   });
-  const end = () => { if (drag && drag.moved) { renderTimeline(); renderProps(); scheduleSave(); } drag = null; };
+  const end = () => { showSnap(null); if (drag && drag.moved) { renderTimeline(); renderProps(); scheduleSave(); } drag = null; };
   tl.addEventListener('pointerup', end); tl.addEventListener('pointercancel', end);
-  tl.addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); E.pps = clamp(E.pps * (e.deltaY < 0 ? 1.15 : .87), 8, 400); renderTimeline(); } }, { passive: false });
+  tl.addEventListener('wheel', e => { if (e.ctrlKey || e.altKey) { e.preventDefault(); E.pps = clamp(E.pps * (e.deltaY < 0 ? 1.15 : .87), 8, 400); renderTimeline(); } }, { passive: false });
 }
 
 /* ---------------- canvas interaction ---------------- */
@@ -412,7 +556,7 @@ function bindCanvas() {
     const s = selClip(); if (!s || !isVis(s)) return; st = { tf: { ...s.tf }, p0: [...pts.values()].map(v => ({ ...v })), moved: false };
   });
   cv.addEventListener('pointermove', e => { if (!st || !pts.has(e.pointerId)) return; pts.set(e.pointerId, toCv(e)); const c = selClip(); if (!c) return; const P = [...pts.values()];
-    if (!st.moved) { commit(); st.moved = true; }
+    if (!st.moved) { commit('تحريك بالشاشة'); st.moved = true; }
     if (P.length === 1 && st.p0.length === 1) { c.tf.x = st.tf.x + (P[0].x - st.p0[0].x); c.tf.y = st.tf.y + (P[0].y - st.p0[0].y); }
     else if (P.length >= 2 && st.p0.length >= 2) { const d0 = Math.hypot(st.p0[0].x - st.p0[1].x, st.p0[0].y - st.p0[1].y), d1 = Math.hypot(P[0].x - P[1].x, P[0].y - P[1].y); c.tf.scale = clamp(st.tf.scale * d1 / (d0 || 1), .05, 8); }
     if (c.kf.length) setKfAtPlayhead(c, false); needDraw = true; });
@@ -421,7 +565,7 @@ function bindCanvas() {
   cv.addEventListener('wheel', e => { const c = selClip(); if (!c || !isVis(c)) return; e.preventDefault(); c.tf.scale = clamp(c.tf.scale * (e.deltaY < 0 ? 1.06 : .94), .05, 8); if (c.kf.length) setKfAtPlayhead(c, false); needDraw = true; renderPropsSoon(); scheduleSave(); }, { passive: false });
 }
 let rpT = 0; function renderPropsSoon() { clearTimeout(rpT); rpT = setTimeout(renderProps, 150); }
-function setKfAtPlayhead(c, doCommit = true) { const lt = clamp(E.t - c.start, 0, c.dur); if (doCommit) commit(); const ex = c.kf.find(k => Math.abs(k.t - lt) < .05); const v = { x: c.tf.x, y: c.tf.y, scale: c.tf.scale, rot: c.tf.rot, opacity: c.tf.opacity }; if (ex) ex.v = v; else c.kf.push({ t: +lt.toFixed(2), v }); c.kf.sort((a, b) => a.t - b.t); }
+function setKfAtPlayhead(c, doCommit = true) { const lt = clamp(E.t - c.start, 0, c.dur); if (doCommit) commit('كي فريم'); const ex = c.kf.find(k => Math.abs(k.t - lt) < .05); const v = { x: c.tf.x, y: c.tf.y, scale: c.tf.scale, rot: c.tf.rot, opacity: c.tf.opacity }; if (ex) ex.v = v; else c.kf.push({ t: +lt.toFixed(2), v }); c.kf.sort((a, b) => a.t - b.t); }
 
 /* ---------------- properties panel ---------------- */
 let ptab = 'edit';
@@ -510,7 +654,7 @@ function bindProps() {
   });
   P.addEventListener('input', e => { const c = selClip(); const el = e.target;
     if (el.dataset.pp === 'bg') { E.proj.bg = el.value; needDraw = true; scheduleSave(); return; } if (el.dataset.pp === 'acc') { E.proj.acc = el.value; const n = parseInt(el.value.slice(1), 16); E.proj.acc2 = '#' + [n >> 16, n >> 8 & 255, n & 255].map(v => Math.round(v * .72).toString(16).padStart(2, '0')).join(''); needDraw = true; scheduleSave(); return; } if (!c) return;
-    if (!rc) { commit(); rc = true; }
+    if (!rc) { commit('تعديل ' + (c.name || 'الخصائص')); rc = true; }
     if (el.dataset.p) { setPath(c, el.dataset.p, +el.value); const o = el.parentElement.querySelector('output'); if (o) o.textContent = (+el.value).toFixed(+el.step < 1 ? (+el.step < .1 ? 2 : 1) : 0); if (el.dataset.p.startsWith('tf.') && c.kf.length) setKfAtPlayhead(c, false); if (el.dataset.p === 'trans.dur') layoutMain(); }
     else if (el.dataset.pc) setPath(c, el.dataset.pc, el.value); else if (el.dataset.tv) c.text.value = el.value; else if (el.dataset.sc) c.scene[el.dataset.sc] = el.value;
     needDraw = true; scheduleSave(); });
@@ -567,22 +711,23 @@ async function doExport(mbps) {
 
 /* ---------------- projects ---------------- */
 async function openProjects() {
-  let all = []; try { all = await IDB.all('projects'); } catch (e) { } all.sort((a, b) => b.updated - a.updated);
+  let all = []; try { all = (await IDB.all('projects')).filter(p => !String(p.id).startsWith('hist_')); } catch (e) { } all.sort((a, b) => b.updated - a.updated);
   sheet(`<h2>مشاريعي</h2><div class="f"><label>مشروع جديد</label><div class="pgrid" data-new>${Object.keys(ASPECTS).map(k => `<button data-v="${k}">${k}</button>`).join('')}</div></div>
   <div class="plist">${all.map(p => `<div class="pi"><b>${escH(p.name)}</b><span class="num" style="font-size:11px;color:var(--faint)">${p.aspect}</span><button class="btn t" data-open="${p.id}" style="min-height:36px;padding:6px 12px">افتح</button><button class="btn g" data-delp="${p.id}" style="min-height:36px;padding:6px 10px">امسح</button></div>`).join('') || '<div class="empty">ماكو مشاريع.</div>'}</div><button class="btn g" data-x>سد</button>`, async e => {
     const n = e.target.closest('[data-new] button'); if (n) { closeSheet(); await openProject(newProject(n.dataset.v)); return; }
     const o = e.target.closest('[data-open]'); if (o) { closeSheet(); await openProject(await IDB.get('projects', o.dataset.open)); return; }
-    const d = e.target.closest('[data-delp]'); if (d && confirm('تمسح هذا المشروع؟')) { await IDB.del('projects', d.dataset.delp); if (E.proj && E.proj.id === d.dataset.delp) await openProject(newProject()); openProjects(); }
+    const d = e.target.closest('[data-delp]'); if (d && confirm('تمسح هذا المشروع؟')) { await IDB.del('projects', d.dataset.delp); IDB.del('projects', 'hist_' + d.dataset.delp).catch(() => { }); if (E.proj && E.proj.id === d.dataset.delp) await openProject(newProject()); openProjects(); }
   });
 }
 async function openProject(p) {
   pause(); Object.values(E.media).forEach(m => m.el.pause()); E.media = {}; E.proj = p; E.undo = []; E.redo = []; E.sel = null; E.t = 0;
-  const ids = [...new Set(p.clips.map(c => c.src).filter(Boolean))];
+  try { const h = await IDB.get('projects', 'hist_' + p.id); if (h) { E.undo = h.hist || []; E.redo = h.redo || []; } } catch (e) { }
+  const ids = [...new Set([...(p.assets || []), ...p.clips.map(c => c.src).filter(Boolean), ...p.clips.map(c => c.scene && c.scene.img).filter(Boolean)])];
   for (const id of ids) if (!E.assets[id]) { const a = await IDB.get('assets', id).catch(() => null); if (a) await loadAsset(a); }
   afterLoad(); scheduleSave();
 }
-function afterLoad() { fitCanvas(); $e('#edName').value = E.proj.name; layoutMain(); renderTimeline(); renderProps(); syncMedia(E.t, false); needDraw = true; updTime(); }
-function fitCanvas() { cv.width = E.proj.w; cv.height = E.proj.h; needDraw = true; }
+function afterLoad() { fitCanvas(); renderBin(); $e('#edName').value = E.proj.name; layoutMain(); renderTimeline(); renderProps(); syncMedia(E.t, false); needDraw = true; updTime(); }
+function fitCanvas() { cv.width = E.proj.w; cv.height = E.proj.h; fitMonitor(); needDraw = true; }
 
 /* ---------------- public API (podcast → editor) ---------------- */
 window.EIN_EDITOR = {
