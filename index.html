@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
-<meta name="app-build" content="2026.12.11-4">
+<meta name="app-build" content="2026.12.11-5">
 <meta name="theme-color" content="#0A0C0B">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -206,7 +206,7 @@ video.pv{width:100%;border-radius:var(--r-sm);background:#000;max-height:46vh}
   <div class="card br">
    <h2>جيب الفيديو</h2>
    <div class="f"><label>رابط اليوتيوب</label><input type="url" id="yUrl" placeholder="الصق الرابط هنا" dir="ltr"></div>
-   <div class="row" style="margin-bottom:12px"><button class="btn p" id="yDl"><svg><use href="#i-dl"/></svg>نزله عن طريق حاسبتي</button></div>
+   <div class="row" style="margin-bottom:12px"><button class="btn p" id="yDl"><svg><use href="#i-dl"/></svg>جيبه عن طريق حاسبتي</button></div>
    <div class="f"><label>أو ارفع الفيديو من جهازك</label><input type="file" id="yFile" accept="video/*"></div>
    <div class="bar"><i id="yBar"></i></div>
    <div class="hint" id="yHint" style="margin-top:8px">لحد الآن ماكو فيديو.</div>
@@ -505,19 +505,31 @@ $('#vExport').onclick=async()=>{vStop();const btn=$('#vExport');btn.disabled=tru
  btn.disabled=false;setTimeout(()=>$('#vBar').style.width='0',1500)};
 
 /* ================= PODCAST ================= */
-const yv=$('#yVid'),yc=$('#yc'),yctx=yc.getContext('2d');let yBlob=null,yAudioBlob=null,yClips=[];
+const yv=$('#yVid'),yc=$('#yc'),yctx=yc.getContext('2d');let yBlob=null,yAudioBlob=null,yClips=[],yMode='file',yLink='',yShift=0,yPoll=0;
 const getLen=segCtl('#yLen'),getFit=segCtl('#yFit',()=>drawClipFrame()),getCap=segCtl('#yCap',()=>drawClipFrame()),getTit=segCtl('#yTitle',()=>drawClipFrame());
 $('#ySrc').oninput=()=>drawClipFrame();
-function setVideo(blob,label){yBlob=blob;yv.src=URL.createObjectURL(blob);yv.style.display='';$('#yHint').textContent=label;updatePodBtns();yv.onloadeddata=()=>drawClipFrame()}
-function updatePodBtns(){$('#ySplit').disabled=!yBlob||!LS.get('key','');$('#ySplitHint').textContent=!LS.get('key','')?'يحتاج مفتاح Gemini من الإعدادات.':!yBlob?'جيب الفيديو أول.':'جاهز للتقسيم.';$('#yExport').disabled=!yBlob||!yClips.some(c=>c.sel)}
-$('#yFile').onchange=e=>{const f=e.target.files[0];if(f){yAudioBlob=null;setVideo(f,'الفيديو جاهز: '+f.name)}};
-async function fetchProgress(url,bar,hint,label){const r=await fetch(url);if(!r.ok)throw new Error('srv '+r.status);const len=+r.headers.get('content-length')||0;const rd=r.body.getReader();const parts=[];let got=0;
+const SRV=()=>LS.get('srv','').replace(/\/$/,'');
+function setVideo(blob,label){yMode='file';yLink='';clearInterval(yPoll);yBlob=blob;yAudioBlob=null;yShift=0;yv.src=URL.createObjectURL(blob);yv._cur=blob;yv.style.display='';$('#yHint').textContent=label;updatePodBtns();yv.onloadeddata=()=>drawClipFrame()}
+function haveSrc(){return yMode==='link'?!!yLink:!!yBlob}
+function updatePodBtns(){const k=LS.get('key',''),src=yAudioBlob||yBlob;$('#ySplit').disabled=!src||!k;$('#ySplitHint').textContent=!k?'يحتاج مفتاح Gemini من الإعدادات.':!src?'جيب البودكاست أول.':'جاهز للتقسيم.';$('#yExport').disabled=!haveSrc()||!yClips.some(c=>c.sel)}
+$('#yFile').onchange=e=>{const f=e.target.files[0];if(f)setVideo(f,'الفيديو جاهز: '+f.name)};
+async function fetchProgress(url,bar,hint,label){const r=await fetch(url);if(!r.ok){let m='';try{m=(await r.json()).error||''}catch(e){}throw new Error(m||('srv '+r.status))}const len=+r.headers.get('content-length')||0;const rd=r.body.getReader();const parts=[];let got=0;
  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;$(bar).style.width=len?(got/len*100)+'%':Math.min(95,got/2e6)+'%';$(hint).textContent=label+' '+(got/1048576).toFixed(1)+' ميگا'}
- return new Blob(parts,{type:r.headers.get('content-type')||'video/mp4'})}
-$('#yDl').onclick=async()=>{const srv=LS.get('srv','').replace(/\/$/,''),u=$('#yUrl').value.trim();if(!srv)return toast('حط عنوان سيرفر حاسبتك بالإعدادات');if(!u)return toast('الصق رابط اليوتيوب');
- const b=$('#yDl');b.disabled=true;try{const v=await fetchProgress(srv+'/yt?url='+encodeURIComponent(u),'#yBar','#yHint','دا ينزل الفيديو');setVideo(v,'الفيديو نزل.');
-  try{yAudioBlob=await fetchProgress(srv+'/yt?audio=1&url='+encodeURIComponent(u),'#yBar','#yHint','دا ينزل الصوت للتقسيم');$('#yHint').textContent='الفيديو والصوت جاهزين.'}catch(e){yAudioBlob=null}
- }catch(e){$('#yHint').textContent='ما گدرت أنزله. تأكد الحاسبة شغالة والسيرفر مشتغل، أو ارفع الفيديو بنفسك.'}b.disabled=false};
+ $(bar).style.width='0';return new Blob(parts,{type:r.headers.get('content-type')||'video/mp4'})}
+function ytErr(e){const m=String(e.message||'');return /403|Forbidden/.test(m)?'اليوتيوب رفض هذا الفيديو. جرب مرة ثانية بعد دقيقة، أو فيديو ثاني.':/Failed to fetch|NetworkError|Load failed/.test(m)?'ما گدرت أوصل للحاسبة. تأكد AM HUB شغال وإن عنوان السيرفر بالإعدادات هو آخر رابط.':m.includes('Private')||m.includes('unavailable')?'الفيديو خاص أو مو متوفر.':'صار خطأ بالحاسبة: '+m.slice(0,90)}
+$('#yDl').onclick=async()=>{const srv=SRV(),u=$('#yUrl').value.trim();if(!srv)return toast('حط عنوان سيرفر حاسبتك بالإعدادات');if(!/youtu\.?be/.test(u))return toast('الصق رابط يوتيوب صحيح');
+ const b=$('#yDl');b.disabled=true;yMode='link';yLink=u;yBlob=null;yAudioBlob=null;yClips=[];renderClips();clearInterval(yPoll);
+ try{$('#yHint').textContent='دا يتصل بالحاسبة...';const p=await (await fetch(srv+'/prep?url='+encodeURIComponent(u))).json();if(p.error)throw new Error(p.error);
+  yAudioBlob=await fetchProgress(srv+'/audio?url='+encodeURIComponent(u),'#yBar','#yHint','دا ينزل الصوت');
+  yv.src=URL.createObjectURL(yAudioBlob);yv.style.display='';yShift=0;updatePodBtns();
+  const tick=async()=>{try{const s=await (await fetch(srv+'/status?url='+encodeURIComponent(u))).json();$('#yHint').textContent=s.state==='ready'?'البودكاست جاهز. قسّمه بالذكاء أو ضيف مقطع يدوي.':s.state==='error'?'الصوت جاهز، بس الفيديو ما نزل بالحاسبة: '+ytErr({message:s.err}):'الصوت جاهز وتگدر تقسم هسه. الفيديو دا ينزل بالحاسبة '+toAr(s.pct||0)+'٪';if(s.state!=='busy')clearInterval(yPoll)}catch(e){}};
+  tick();yPoll=setInterval(tick,2500)}
+ catch(e){$('#yHint').textContent=ytErr(e);yMode='file';yLink=''}
+ b.disabled=false;updatePodBtns()};
+// load the media for one clip into the player. link mode: the PC cuts the clip; file mode: seek inside the file
+async function loadClip(c,hintSel){if(yMode==='link'){if(!c._blob){const srv=SRV();$(hintSel).textContent='دا يقص المقطع بالحاسبة...';c._blob=await fetchProgress(srv+'/clip?url='+encodeURIComponent(yLink)+'&ss='+c.start.toFixed(2)+'&to='+c.end.toFixed(2),'#yBar2',hintSel,'دا يجيب المقطع')}
+  if(yv._cur!==c._blob){yv.src=URL.createObjectURL(c._blob);yv._cur=c._blob;await new Promise(r=>{yv.onloadeddata=r;setTimeout(r,4000)})}yShift=c.start;return 0}
+ if(yv._cur!==yBlob){yv.src=URL.createObjectURL(yBlob);yv._cur=yBlob;await new Promise(r=>{yv.onloadeddata=r;setTimeout(r,4000)})}yShift=0;return c.start}
 /* Gemini */
 const GK=()=>LS.get('key',''),GM=()=>LS.get('model','gemini-flash-latest'),GB='https://generativelanguage.googleapis.com';
 async function gUpload(blob,onP){const type=blob.type||'video/mp4';
@@ -530,7 +542,7 @@ async function gUpload(blob,onP){const type=blob.type||'video/mp4';
 async function gGen(parts,json=true){const r=await fetch(GB+'/v1beta/models/'+GM()+':generateContent?key='+GK(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:json?{responseMimeType:'application/json',temperature:.4}:{}})});
  const j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||'gen '+r.status);return (j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('')}
 $('#ySplit').onclick=async()=>{const b=$('#ySplit');b.disabled=true;const H=$('#ySplitHint');
- try{const src=yAudioBlob||yBlob;H.textContent='دا يرفع للذكاء...';const f=await gUpload(src,p=>{$('#yBar').style.width=(p*100)+'%';H.textContent='دا يرفع للذكاء '+Math.round(p*100)+'٪'});
+ try{const src=yAudioBlob||yBlob;if(!src)throw new Error('nosrc');H.textContent='دا يرفع للذكاء...';const f=await gUpload(src,p=>{$('#yBar').style.width=(p*100)+'%';H.textContent='دا يرفع للذكاء '+Math.round(p*100)+'٪'});
   H.textContent='دا يسمع ويختار أقوى المقاطع... هاي تاخذ شوية';const L={short:'20 الى 40',mid:'40 الى 75',long:'75 الى 120'}[getLen()];
   const prompt=`انت محرر محتوى محترف لصفحة دينية شيعية على الانستكرام اسمها عين، جمهورها شباب عراقيين.
 اسمع هذا الملف كامل واختار من 4 الى 10 مقاطع تصلح ريلز. كل مقطع لازم:
@@ -554,10 +566,10 @@ const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 let yCur=-1;
 $('#yClips').addEventListener('click',e=>{const row=e.target.closest('.clip');if(!row)return;const i=+row.dataset.i,c=yClips[i];
  if(e.target.matches('[data-sel]')){c.sel=e.target.checked;row.classList.toggle('sel',c.sel);updatePodBtns();return}
- if(e.target.closest('[data-ed]')&&yBlob){window.EIN_EDITOR&&EIN_EDITOR.importClip(yBlob,c.start,c.end,c.captions,c.title);return}
- if(e.target.closest('[data-pv]')&&yBlob){yCur=i;yv.currentTime=c.start;yv.play();const stop=()=>{if(yv.currentTime>=c.end){yv.pause();yv.removeEventListener('timeupdate',stop)}};yv.addEventListener('timeupdate',stop);drawClipFrame()}});
-$('#yClips').addEventListener('change',e=>{const inp=e.target.closest('[data-t]');if(!inp)return;const c=yClips[+inp.closest('.clip').dataset.i];const v=parseFloat(inp.value);if(!isNaN(v))c[inp.dataset.t]=v;if(c.end<=c.start)c.end=c.start+5;renderClips()});
-$('#yAdd').onclick=()=>{const s=yv.currentTime||0;yClips.push({title:'مقطع يدوي',hook:'',start:s,end:s+45,sel:true,captions:[]});renderClips()};
+ if(e.target.closest('[data-ed]')&&haveSrc()){(async()=>{try{const off=await loadClip(c,'#yExHint');const blob=yMode==='link'?c._blob:yBlob;const caps=(c.captions||[]).map(x=>({...x,s:x.s-c.start+off,e:x.e-c.start+off}));window.EIN_EDITOR&&EIN_EDITOR.importClip(blob,off,off+(c.end-c.start),caps,c.title)}catch(er){$('#yExHint').textContent=ytErr(er)}})();return}
+ if(e.target.closest('[data-pv]')&&haveSrc()){(async()=>{try{yCur=i;const off=await loadClip(c,'#yExHint');$('#yExHint').textContent='';yv.currentTime=off;yv.play();const end=off+(c.end-c.start);const stop=()=>{if(yv.currentTime>=end){yv.pause();yv.removeEventListener('timeupdate',stop)}};yv.addEventListener('timeupdate',stop);drawClipFrame()}catch(er){$('#yExHint').textContent=ytErr(er)}})()}});
+$('#yClips').addEventListener('change',e=>{const inp=e.target.closest('[data-t]');if(!inp)return;const c=yClips[+inp.closest('.clip').dataset.i];const v=parseFloat(inp.value);if(!isNaN(v)){c[inp.dataset.t]=v;c._blob=null}if(c.end<=c.start)c.end=c.start+5;renderClips()});
+$('#yAdd').onclick=()=>{const s=(yv.currentTime||0)+yShift;yClips.push({title:'مقطع يدوي',hook:'',start:s,end:s+45,sel:true,captions:[]});renderClips()};
 yv.addEventListener('timeupdate',()=>{if(!yRecording)drawClipFrame()});
 let yRecording=false;
 function drawClipFrame(clip){const c=yctx,W=1080,H=1920;clip=clip||yClips[yCur]||yClips.find(x=>x.sel)||null;c.fillStyle=BRAND.bg;c.fillRect(0,0,W,H);
@@ -571,7 +583,7 @@ function drawClipFrame(clip){const c=yctx,W=1080,H=1920;clip=clip||yClips[yCur]|
   c.save();c.fillStyle='rgba(10,12,11,.72)';roundRect(c,60,250,W-120,h+56,26);c.fill();c.restore();drawRich(c,clip.title,{x:W/2,y:278,maxW:900,font:f,lh:82,color:'#fff',align:'center'})}
  if($('#ySrc').value.trim()){c.save();c.font='400 34px "IBM Plex Sans Arabic"';c.fillStyle='rgba(255,255,255,.85)';c.direction='rtl';c.textAlign='center';c.fillText($('#ySrc').value.trim(),W/2,H-150);c.restore()}
  // captions
- if(clip&&getCap()==='1'&&clip.captions&&clip.captions.length){const t=yv.currentTime;const cap=clip.captions.find(x=>t>=x.s&&t<x.e);
+ if(clip&&getCap()==='1'&&clip.captions&&clip.captions.length){const t=yv.currentTime+yShift;const cap=clip.captions.find(x=>t>=x.s&&t<x.e);
   if(cap){c.save();const f='800 64px Alexandria',h=measureRich(c,cap.text,f,880,92);c.restore();const y=H-430-h/2;
    c.save();c.fillStyle='rgba(10,12,11,.78)';roundRect(c,80,y-26,W-160,h+52,24);c.fill();c.fillStyle=BRAND.em;roundRect(c,W/2-50,y-26,100,6,3);c.fill();c.restore();
    drawRich(c,cap.text,{x:W/2,y,maxW:880,font:f,lh:92,color:'#fff',align:'center'})}}
@@ -581,11 +593,11 @@ let yActx=null,yDest=null;
 function yAudio(){if(yActx)return;yActx=new (window.AudioContext||window.webkitAudioContext)();const src=yActx.createMediaElementSource(yv);yDest=yActx.createMediaStreamDestination();src.connect(yDest);src.connect(yActx.destination)}
 $('#yExport').onclick=async()=>{const sel=yClips.filter(c=>c.sel);if(!sel.length)return;const b=$('#yExport');b.disabled=true;yRecording=true;await fontsReady();
  try{for(let k=0;k<sel.length;k++){const clip=sel[k],dur=clip.end-clip.start;$('#yExHint').textContent='دا يصدر المقطع '+toAr(k+1)+' من '+toAr(sel.length);
-   yv.pause();yv.currentTime=clip.start;await new Promise(r=>yv.addEventListener('seeked',r,{once:true}));
+   yv.pause();const off=await loadClip(clip,'#yExHint');$('#yExHint').textContent='دا يصدر المقطع '+toAr(k+1)+' من '+toAr(sel.length);yv.currentTime=off;await new Promise(r=>{yv.addEventListener('seeked',r,{once:true});setTimeout(r,3000)});
    const blob=await recordCanvas(yc,dur,()=>drawClipFrame(clip),async()=>{yAudio();await yActx.resume();yv.muted=false;await yv.play();return {tracks:yDest.stream.getAudioTracks(),stop:()=>yv.pause()}},p=>$('#yBar2').style.width=(p*100)+'%');
    await saveFile(blob,'ein-clip-'+(k+1)+'-'+Date.now()+(blob.type.includes('mp4')?'.mp4':'.webm'))}
   $('#yExHint').textContent='خلصت كل المقاطع.'}
- catch(e){console.error(e);$('#yExHint').textContent=e.message==='norec'?'هذا المتصفح ما يدعم التسجيل، جرب كروم على الحاسبة.':'صار خطأ بالتصدير.'}
+ catch(e){console.error(e);$('#yExHint').textContent=e.message==='norec'?'هذا المتصفح ما يدعم التسجيل، جرب كروم على الحاسبة.':ytErr(e)}
  yRecording=false;b.disabled=false;$('#yBar2').style.width='0'};
 
 /* ================= SETTINGS ================= */
