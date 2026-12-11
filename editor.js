@@ -179,6 +179,7 @@ function draw(t) {
     let tr = null; if (nx && nx.trans.type !== 'none' && t >= nx.start) { const p = (t - nx.start) / Math.max(.01, c.start + c.dur - nx.start); tr = transFx(nx.trans.type, p, W, H)[0]; }
     if (pv && c.trans.type !== 'none' && t <= pv.start + pv.dur) { const p = (t - c.start) / Math.max(.01, pv.start + pv.dur - c.start); tr = Object.assign(tr || {}, transFx(c.trans.type, p, W, H)[1]); }
     if (!(E.proj.tstate && E.proj.tstate[0] && E.proj.tstate[0].hide)) drawClip(c, t, tr); });
+  if (!E.proj.clips.length) { ctx.save(); ctx.globalAlpha = .3; window.drawLogo && drawLogo(ctx, W / 2, H * .42, Math.min(W, H) * .28, BRAND.em); ctx.restore(); ctx.font = `300 ${Math.round(W * .045)}px Alexandria`; ctx.fillStyle = '#7D8783'; ctx.textAlign = 'center'; ctx.direction = 'rtl'; ctx.fillText('ضيف وسائط أو مشهد حتى تبدي', W / 2, H * .58); }
   const others = E.proj.clips.filter(c => c.track > 0 && c.track < 100 && isVis(c)).sort((a, b) => a.track - b.track || a.start - b.start);
   others.forEach(c => { if (!(E.proj.tstate && E.proj.tstate[c.track] && E.proj.tstate[c.track].hide)) drawClip(c, t); });
   ctx.restore();
@@ -298,18 +299,28 @@ function injectCSS() {
 .sheet .box{background:#232625;color:var(--tx);border:1px solid #3A3F3D;border-radius:12px;padding:18px;width:min(520px,94vw);max-height:84vh;overflow:auto}.sheet h2{color:#fff}
 .plist{display:flex;flex-direction:column;gap:6px;margin:12px 0}.plist .pi{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:#2A2E2C;border:1px solid #3A3F3D}.plist .pi b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .empty{color:var(--mut)}
-.mtabs{display:none}
+.mtabs,.mtools,.shx{display:none}
 @media (max-width:900px){
- #edWs{grid-template-columns:minmax(0,1fr);grid-template-rows:40px minmax(160px,var(--top)) 5px minmax(130px,1fr) 36px minmax(0,34vh);grid-template-areas:"bar" "mon" "h" "tl" "mt" "pp";--top:38%}
- #edWs .s1,#edWs .s2{display:none}.pbin,.pins{grid-area:pp;display:none}#edWs[data-mt="bin"] .pbin,#edWs[data-mt="ins"] .pins{display:flex}
- .mtabs{grid-area:mt;display:flex;background:#141615;border-top:1px solid var(--bd)}.mtabs button{flex:1;border:0;background:none;color:var(--mut);cursor:pointer;font-size:12px}.mtabs button.on{color:var(--ac);box-shadow:inset 0 -2px var(--ac)}
- .ebar{overflow-x:auto;gap:2px;padding:0 6px}.ebar .mnu>button{padding:6px 5px}.ebar .lg,#edSaved,.ebar .pn,#edProjects{display:none}.ebtn .tx{display:none}.tlbar input[type=range]{width:64px}.tlbar{overflow-x:auto}
- #edFirst,#edLast,#edDur,.tport>span[style]{display:none}.tc{min-width:0;font-size:12px}.mnu .dd{position:fixed;top:40px;right:6px}
- #edWs{padding-bottom:var(--sab)}
-}`;
+ #edWs{grid-template-columns:minmax(0,1fr);grid-template-rows:44px minmax(200px,1fr) 5px minmax(150px,var(--mtl,30vh)) calc(66px + var(--sab));grid-template-areas:"bar" "mon" "h" "tl" "mt"}
+ #edWs .s1,#edWs .s2,.ebar .mnu,.ebar .lg,#edSaved,#edProjects{display:none}
+ .ebar{gap:6px;padding:0 8px}.ebar .pn{font-size:14px;text-align:right}.ebtn .tx{display:inline}
+ .pbin,.pins{position:fixed;left:0;right:0;bottom:0;height:min(64vh,560px);z-index:60;border-radius:16px 16px 0 0;box-shadow:0 -16px 40px rgba(0,0,0,.5);transform:translateY(105%);transition:transform .28s ease;display:flex!important;padding-bottom:var(--sab)}
+ #edWs.sh-bin .pbin,#edWs.sh-ins .pins{transform:none}
+ .pbin .phd,.pins .phd{height:44px}.phd .pt{font-size:13px;padding:8px 12px}.shx{display:flex!important;width:34px!important;height:34px!important}.phd .ix[data-c=tbin],.phd .ix[data-c=tins]{display:none}
+ .shade{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:59;display:none}#edWs.sh-bin .shade,#edWs.sh-ins .shade{display:block}
+ .mtools{grid-area:mt;display:flex;gap:2px;overflow-x:auto;background:#141615;border-top:1px solid var(--bd);padding:6px 6px calc(6px + var(--sab));scrollbar-width:none}.mtools::-webkit-scrollbar{display:none}
+ .mtools button{flex:none;min-width:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:0;background:none;color:var(--tx);font-size:11px;border-radius:10px;padding:4px 6px}
+ .mtools button svg{width:22px;height:22px;color:var(--ac)}.mtools button:active{background:var(--pn3)}.mtools .bk svg{color:var(--mut)}
+ .tport{height:50px}.tport #edPlay{width:44px;height:44px}#edFirst,#edLast,#edDur,#edUndo,#edRedo{display:none}.tc{font-size:12px;min-width:0}
+ .tlbar{height:40px;overflow-x:auto}.tlbar input[type=range]{width:80px}.tlbar .tb{width:34px;height:32px}
+ .row{height:48px}.row.main{height:58px}.row .trh{padding:0 2px;gap:0}.row .trh button[data-tg=lock]{display:none}.row .trh b{width:22px}
+ .blk .h{width:16px}.blk{font-size:12px}
+ #edWs .f input[type=text],#edWs .f textarea{font-size:16px}.prow{grid-template-columns:76px minmax(0,1fr) 44px}.prow input[type=range]{height:30px}
+ .pgrid button{padding:10px 4px;font-size:12px}
+}}`;
   document.head.appendChild(s);
 }
-const HEADW = 112, OFF = HEADW + 8;
+let HEADW = innerWidth <= 900 ? 58 : 112, OFF = HEADW + 8;
 let curTool = 'sel', snapOn = true;
 const MORE_ICONS = { eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', mute: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l4 6M21 9l-4 6"/>', vol: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 8a5 5 0 0 1 0 8"/>',
   sel: '<path d="M5 3l14 8-6 2-2 6z"/>', razor: '<circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.5 8.5L20 18M8.5 15.5L20 6"/>', magnet: '<path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4z"/>', back: '<path d="M15 6l-6 6 6 6"/>', panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>', first: '<path d="M6 5v14M18 6l-8 6 8 6z"/>', last: '<path d="M18 5v14M6 6l8 6-8 6z"/>', prev: '<path d="M14 6l-6 6 6 6"/>', next: '<path d="M10 6l6 6-6 6"/>', fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>' };
@@ -333,14 +344,14 @@ function buildUI() {
   <button class="ebtn" id="edProjects">${ic('folder')}<span class="tx">مشاريعي</span></button>
   <button class="ebtn p" id="edExport">${ic('dl')}<span class="tx">تصدير</span></button>
  </div>
- <section class="epanel pbin"><div class="phd"><button class="pt on" data-bt="media">الوسائط</button><button class="pt" data-bt="el">العناصر</button><button class="pt" data-bt="scn">مشاهد</button><button class="pt" data-bt="hist">السجل</button><span class="sp"></span><button class="ix" data-c="tbin" title="إخفاء">${ic('panel')}</button></div><div class="pbd" id="edBin"></div></section>
+ <section class="epanel pbin"><div class="phd"><button class="pt on" data-bt="media">الوسائط</button><button class="pt" data-bt="el">العناصر</button><button class="pt" data-bt="scn">مشاهد</button><button class="pt" data-bt="hist">السجل</button><span class="sp"></span><button class="ix shx" data-sh="close" title="سد">${ic('del').replace('M5 7h14M10 11v6M14 11v6M7 7l1 12h8l1-12M9 7V4h6v3','M6 6l12 12M18 6L6 18')}</button><button class="ix" data-c="tbin" title="إخفاء">${ic('panel')}</button></div><div class="pbd" id="edBin"></div></section>
  <div class="split s1" data-sp="l"></div>
  <section class="epanel pmon"><div class="mon" id="edMon"><canvas id="edCv"></canvas></div><div class="exb" id="edExBar"><i></i></div><div id="edExHint"></div>
   <div class="tport"><span class="tc2" id="edDur">00:00:00</span><span style="flex:1"></span>
    <button id="edUndo" title="تراجع">${ic('undo')}</button><button id="edFirst" title="البداية">${ic('first')}</button><button id="edPrevF" title="إطار لورا">${ic('prev')}</button><button id="edPlay" title="تشغيل"></button><button id="edNextF" title="إطار لگدام">${ic('next')}</button><button id="edLast" title="النهاية">${ic('last')}</button><button id="edRedo" title="إعادة">${ic('redo')}</button>
    <span style="flex:1"></span><span class="tc" id="edTime">00:00:00:00</span></div></section>
  <div class="split s2" data-sp="r"></div>
- <section class="epanel pins"><div class="phd"><span class="pt on">الخصائص</span><span class="sp"></span><button class="ix" data-c="tins" title="إخفاء">${ic('panel')}</button></div><div class="pbd" id="edProps"></div></section>
+ <section class="epanel pins"><div class="phd"><span class="pt on">الخصائص</span><span class="sp"></span><button class="ix shx" data-sh="close" title="سد">${ic('del').replace('M5 7h14M10 11v6M14 11v6M7 7l1 12h8l1-12M9 7V4h6v3','M6 6l12 12M18 6L6 18')}</button><button class="ix" data-c="tins" title="إخفاء">${ic('panel')}</button></div><div class="pbd" id="edProps"></div></section>
  <div class="split h" data-sp="t"></div>
  <section class="epanel ptl"><div class="tlbar">
    <button class="tb on" data-tool="sel" title="تحديد">${ic('sel')}</button><button class="tb" data-tool="razor" title="قص بالضغط على المقطع">${ic('razor')}</button><span class="sep"></span>
@@ -348,7 +359,7 @@ function buildUI() {
    <button class="tb" data-c="split" title="قص عند المؤشر">${ic('split')}</button><button class="tb" data-c="dup" title="نسخ">${ic('dup')}</button><button class="tb" data-c="del" title="حذف">${ic('del')}</button>
    <span style="flex:1"></span><button class="tb" data-c="zfit" title="التايم لاين كله">${ic('fit')}</button><button class="tb" data-c="zout">${ic('zout')}</button><input type="range" id="edZoom" min="8" max="400" value="60" aria-label="تكبير التايم لاين"><button class="tb" data-c="zin">${ic('zin')}</button></div>
   <div class="edtl" id="edTl"><div class="in" id="edTlIn"></div></div></section>
- <nav class="mtabs"><button data-mt="bin" class="on">المكتبة</button><button data-mt="ins">الخصائص</button></nav>
+ <div class="shade" id="edShade"></div><nav class="mtools" id="edMT"></nav>
 </div>
 <input type="file" id="edFile" accept="video/*,image/*,audio/*" multiple hidden><input type="file" id="edAudio" accept="audio/*,video/*" hidden>
 <div class="sheet" id="edSheet"><div class="box" id="edSheetBox"></div></div>`;
@@ -379,12 +390,21 @@ function buildUI() {
   $e('#edFile').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; for (const f of fs) await importFile(f); };
   $e('#edAudio').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) await importFile(f, true); };
   new ResizeObserver(fitMonitor).observe($e('#edMon'));
+  $e('#edMT').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; const [k, v] = b.dataset.m.split(':');
+    if (k === 'desel') { E.sel = null; renderTimeline(); renderProps(); renderMTools(); needDraw = true; } else if (k === 't') openSheet('ins', v); else if (k === 'b') openSheet('bin', v); else if (k === 'c') tool(v); else if (k === 'u') (v === 'undo' ? undo() : redo()); else if (v === 'proj') openProjects(); else if (v === 'set') { E.sel = null; renderProps(); openSheet('ins'); } });
+  ws.addEventListener('click', e => { if (e.target.closest('[data-sh=close]') || e.target.id === 'edShade') openSheet(null); });
+  addEventListener('resize', () => { const m = innerWidth <= 900 ? 58 : 112; if (m !== HEADW) { HEADW = m; OFF = HEADW + 8; renderTimeline(); } });
   bindCanvas(); bindTimeline(); bindBin(); updPlayBtn();
   document.addEventListener('keydown', e => { if (!document.getElementById('p-edit').classList.contains('on') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
     if (e.code === 'Space') { e.preventDefault(); E.playing ? pause() : play(); } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if (e.key === 'Delete' || e.key === 'Backspace') tool('del'); else if (e.key === 's' || e.key === 'س') tool('split'); else if (e.key === 'c' || e.key === 'ؤ') ws.querySelector('[data-tool=razor]').click(); else if (e.key === 'v' || e.key === 'ر') ws.querySelector('[data-tool=sel]').click();
     else if (e.key === 'ArrowLeft') seek(E.t - (e.shiftKey ? 1 : 1 / 30)); else if (e.key === 'ArrowRight') seek(E.t + (e.shiftKey ? 1 : 1 / 30)); else if (e.key === 'Home') seek(0); else if (e.key === 'End') seek(projDur()); });
 }
+const isMob = () => innerWidth <= 900;
+function openSheet(k, tab) { const ws = $e('#edWs'); ws.classList.remove('sh-bin', 'sh-ins'); if (k) ws.classList.add('sh-' + k); if (k === 'bin' && tab) { ws.querySelectorAll('[data-bt]').forEach(b => b.classList.toggle('on', b.dataset.bt === tab)); renderBin(); } if (k === 'ins' && tab) { ptab = tab; renderProps(); } }
+function renderMTools() { const M = $e('#edMT'); if (!M || !E.proj) return; const c = selClip(); const B = (k, i, l, cls = '') => `<button data-m="${k}" class="${cls}">${ic(i)}<span>${l}</span></button>`;
+  M.innerHTML = c ? B('desel', 'back', 'رجوع', 'bk') + (c.kind === 'scene' ? B('t:scene', 'title', 'المشهد') : '') + (c.kind === 'text' ? B('t:text', 'text', 'النص') : '') + B('t:edit', 'fit', 'تعديل') + B('t:motion', 'logo', 'حركة') + ((c.kind === 'video' || c.kind === 'image') ? B('t:filter', 'img', 'فلاتر') : '') + ((c.kind === 'video' || c.kind === 'audio') ? B('t:audio', 'vol', 'صوت وسرعة') + B('c:cap', 'cap', 'ترجمة') : '') + (c.track === 0 && mainClips()[0]?.id !== c.id ? B('t:trans', 'split', 'انتقال') : '') + B('c:split', 'razor', 'قص') + B('c:dup', 'dup', 'نسخ') + B('c:del', 'del', 'حذف')
+    : B('b:media', 'add', 'وسائط') + B('b:scn', 'title', 'مشاهد') + B('b:el', 'text', 'نص وعناوين') + B('c:music', 'music', 'صوت') + B('c:logo', 'logo', 'الشعار') + B('c:cap', 'cap', 'ترجمة') + B('b:hist', 'undo', 'السجل') + B('u:undo', 'undo', 'تراجع') + B('u:redo', 'redo', 'إعادة') + B('p:proj', 'folder', 'مشاريعي') + B('p:set', 'fit', 'المشروع'); }
 function fitMonitor() { const m = $e('#edMon'); if (!m || !E.proj) return; const W = m.clientWidth - 20, H = m.clientHeight - 20, r = Math.min(W / E.proj.w, H / E.proj.h); cv.style.width = Math.max(40, E.proj.w * r) + 'px'; cv.style.height = Math.max(40, E.proj.h * r) + 'px'; }
 const tcode = s => { s = Math.max(0, s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = Math.floor(s % 60), f = Math.floor((s % 1) * 30); return [h, m, x, f].map(v => String(v).padStart(2, '0')).join(':'); };
 /* ---------- media bin ---------- */
@@ -406,10 +426,11 @@ function makeEl(k, at, track) { // returns clip or runs action
   else if (k.startsWith('sc:')) c = sceneClip({ type: k.slice(3), logo: E.proj.theme === 'am' ? 'am' : 'ein' }); else { tool(k === 'promo' ? 'scenes' : k); if (k === 'promo') setTimeout(openPromo, 0); return; }
   if (at != null) c.start = at; if (track != null && c.track !== 0) c.track = track; addClip(c); if (track != null && c.track !== 0 && track > 0 && track < 100) { const busy = E.proj.clips.some(x => x !== c && x.track === track && x.start < c.start + c.dur && c.start < x.start + x.dur); if (!busy) { c.track = track; changed(); } } }
 function bindBin() { const B = $e('#edBin');
-  B.addEventListener('click', e => { if (e.target.closest('#edDrop')) return $e('#edFile').click();
+  B.addEventListener('click', e => { if (isMob() && e.target.closest('[data-el],[data-asset]')) setTimeout(() => { if (!$e('#edSheet').classList.contains('on')) openSheet(null); }, 50); if (e.target.closest('#edDrop')) return $e('#edFile').click();
     const hs = e.target.closest('[data-hs]'); if (hs) { const i = +hs.dataset.hs; const target = E.undo[i]; const cur = { s: snapP(), l: 'رجوع لـ: ' + (target.l || ''), t: Date.now() }; E.redo = []; E.undo = E.undo.slice(0, i); E.undo.push(cur); restoreP(stOf(target)); afterLoad(); scheduleSave(); toast('رجعت لقبل: ' + (target.l || 'الخطوة')); return; }
     const hv = e.target.closest('[data-hv]'); if (hv) { if (hv.dataset.hv === 'save') { const nm = prompt('اسم النسخة', 'نسخة ' + ((E.proj.versions || []).length + 1)); if (!nm) return; const snap = JSON.parse(JSON.stringify(E.proj)); delete snap.versions; (E.proj.versions = E.proj.versions || []).unshift({ name: nm, t: Date.now(), s: JSON.stringify(snap) }); E.proj.versions = E.proj.versions.slice(0, 20); scheduleSave(); renderBin(); toast('انحفظت النسخة'); }
       else { const v = (E.proj.versions || [])[+hv.dataset.hv.slice(1)]; if (v && confirm('ترجع لنسخة «' + v.name + '»؟ الشغل الحالي يبقى بالسجل.')) { commit('قبل الرجوع لنسخة'); const vs = E.proj.versions; E.proj = JSON.parse(v.s); E.proj.versions = vs; afterLoad(); scheduleSave(); } } return; } const el = e.target.closest('[data-el]'); if (el) makeEl(el.dataset.el); });
+  B.addEventListener('click', e => { if (!isMob()) return; const a = e.target.closest('[data-asset]'); if (a) addAssetClip(E.assets[a.dataset.asset]); });
   B.addEventListener('dblclick', e => { const a = e.target.closest('[data-asset]'); if (a) addAssetClip(E.assets[a.dataset.asset]); });
   B.addEventListener('dragstart', e => { const a = e.target.closest('[data-asset]'), el = e.target.closest('[data-el]'); if (a) e.dataTransfer.setData('text/plain', 'asset:' + a.dataset.asset); else if (el) e.dataTransfer.setData('text/plain', 'el:' + el.dataset.el); });
   B.addEventListener('dragover', e => { const d = e.target.closest('#edDrop'); if (d) { e.preventDefault(); d.classList.add('ov'); } }); B.addEventListener('dragleave', e => e.target.closest('#edDrop')?.classList.remove('ov'));
@@ -507,10 +528,10 @@ document.addEventListener('click', e => { const sh = e.target.closest('#edSheet'
 function trState(tr) { E.proj.tstate = E.proj.tstate || {}; return E.proj.tstate[tr] || (E.proj.tstate[tr] = {}); }
 function renderTimeline() {
   const box = $e('#edTlIn'); if (!box || !E.proj) return; const D = projDur() + 8, pps = E.pps, width = D * pps + OFF + 60; box.style.width = width + 'px'; const z = $e('#edZoom'); if (z) z.value = pps;
-  const step = pps > 160 ? .5 : pps > 80 ? 1 : pps > 40 ? 2 : pps > 16 ? 5 : 10; let rul = '<b class="corner"></b>'; for (let s = 0; s <= D; s += step) rul += `<span style="left:${s * pps + OFF}px">${tcode(s).slice(3, 8)}</span>`; for (let s = 0; s <= D; s += step / 4) rul += `<i style="left:${s * pps + OFF}px;height:${Math.abs(s / step - Math.round(s / step)) < .01 ? 9 : 4}px"></i>`;
+  const step = pps > 160 ? .5 : pps > 80 ? 1 : pps > 40 ? 2 : pps > 16 ? 5 : 10; let rul = `<b class="corner" style="width:${HEADW}px"></b>`; for (let s = 0; s <= D; s += step) rul += `<span style="left:${s * pps + OFF}px">${tcode(s).slice(3, 8)}</span>`; for (let s = 0; s <= D; s += step / 4) rul += `<i style="left:${s * pps + OFF}px;height:${Math.abs(s / step - Math.round(s / step)) < .01 ? 9 : 4}px"></i>`;
   const tracks = [...new Set(E.proj.clips.map(c => c.track))].filter(t => t !== 0); const vis = tracks.filter(t => t < 100).sort((a, b) => b - a); if (!vis.length) vis.push(1); const aud = tracks.filter(t => t >= 100).sort((a, b) => a - b); if (!aud.length) aud.push(100);
   const row = tr => { const st = trState(tr), au = tr >= 100; const name = tr === 0 ? 'V1' : au ? 'A' + (tr - 99) : 'V' + (tr + 1);
-    return `<div class="row ${tr === 0 ? 'main' : ''} ${st.hide || st.mute ? 'hid' : ''} ${st.lock ? 'lck' : ''}" data-tr="${tr}"><div class="trh"><b>${name}</b><button data-tg="${au ? 'mute' : 'hide'}" class="${(au ? st.mute : st.hide) ? 'off' : ''}" title="${au ? 'كتم المسار' : 'إخفاء المسار'}">${ic(au ? (st.mute ? 'mute' : 'vol') : 'eye')}</button><button data-tg="lock" class="${st.lock ? 'off' : ''}" title="قفل المسار">${ic('lock')}</button></div>${E.proj.clips.filter(c => c.track === tr).map(blk).join('')}</div>`; };
+    return `<div class="row ${tr === 0 ? 'main' : ''} ${st.hide || st.mute ? 'hid' : ''} ${st.lock ? 'lck' : ''}" data-tr="${tr}"><div class="trh" style="width:${HEADW}px"><b>${name}</b><button data-tg="${au ? 'mute' : 'hide'}" class="${(au ? st.mute : st.hide) ? 'off' : ''}" title="${au ? 'كتم المسار' : 'إخفاء المسار'}">${ic(au ? (st.mute ? 'mute' : 'vol') : 'eye')}</button><button data-tg="lock" class="${st.lock ? 'off' : ''}" title="قفل المسار">${ic('lock')}</button></div>${E.proj.clips.filter(c => c.track === tr).map(blk).join('')}</div>`; };
   box.innerHTML = `<div class="ruler" id="edRuler">${rul}</div>${vis.map(row).join('')}${row(0)}${aud.map(row).join('')}<div id="edPh"></div><div class="snapl" id="edSnapL"></div>`; updTime();
 }
 function blk(c) { const lbl = c.kind === 'scene' ? (c.name + (c.scene.title ? ': ' + c.scene.title : '')) : c.kind === 'text' ? (c.text.value || '').replace(/\*/g, '').replace(/\n/g, ' ') : c.name || c.kind;
@@ -525,7 +546,7 @@ function bindTimeline() {
     if (!b) { seek((x - OFF) / E.pps); drag = { mode: 'seek' }; tl.setPointerCapture(e.pointerId); if (!e.target.closest('#edRuler')) { E.sel = null; renderTimeline(); renderProps(); } return; }
     const c = E.proj.clips.find(k => k.id === b.dataset.id); if (!c) return;
     if (curTool === 'razor') { E.t = (x - OFF) / E.pps; splitClip(c); seek(E.t); return; }
-    if (E.sel !== c.id) { E.sel = c.id; renderProps(); tl.querySelectorAll('.blk.sel').forEach(z => z.classList.remove('sel')); b.classList.add('sel'); needDraw = true; if (innerWidth <= 900) { const ws = $e('#edWs'); ws.dataset.mt = 'ins'; ws.querySelectorAll('.mtabs button').forEach(z => z.classList.toggle('on', z.dataset.mt === 'ins')); } }
+    if (E.sel !== c.id) { E.sel = c.id; renderProps(); tl.querySelectorAll('.blk.sel').forEach(z => z.classList.remove('sel')); b.classList.add('sel'); needDraw = true; }
     if (trState(c.track).lock) return;
     const mode = e.target.classList.contains('l') ? 'l' : e.target.classList.contains('r') ? 'r' : 'move';
     drag = { mode, c, x0: e.clientX, s0: c.start, d0: c.dur, i0: c.in, moved: false, el: b, y0: e.clientY }; tl.setPointerCapture(e.pointerId);
@@ -570,7 +591,7 @@ function setKfAtPlayhead(c, doCommit = true) { const lt = clamp(E.t - c.start, 0
 /* ---------------- properties panel ---------------- */
 let ptab = 'edit';
 function renderProps() {
-  const P = $e('#edProps'); if (!P || !E.proj) return; const c = selClip();
+  const P = $e('#edProps'); if (!P || !E.proj) return; const c = selClip(); renderMTools();
   if (!c) { P.innerHTML = `<h2>المشروع</h2>
    <div class="f"><label>القياس</label><div class="pgrid" data-pa="aspect">${Object.keys(ASPECTS).map(k => `<button data-v="${k}" class="${E.proj.aspect === k ? 'on' : ''}">${k}</button>`).join('')}</div></div>
    <div class="prow">لون الخلفية<input type="color" data-pp="bg" value="${E.proj.bg}"><span></span></div>

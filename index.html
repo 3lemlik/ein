@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
-<meta name="app-build" content="2026.12.11-8">
+<meta name="app-build" content="2026.12.11-9">
 <meta name="theme-color" content="#0A0C0B">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -429,7 +429,7 @@ function vDur(){if(vTpl==='rooms')return 23;if(vTpl==='ayah'){const n=parseRich(
 function renderVTpls(){$('#vTpls').innerHTML=Object.entries(VT).map(([k,t])=>`<button data-k="${k}" class="${k===vTpl?'on':''}"><b>${t.n}</b><span>${t.d}</span></button>`).join('');
  $('#vFields').innerHTML=VT[vTpl].f.map(([k,l,d])=>`<div class="f"><label>${l}</label><textarea data-vk="${k}" rows="2">${d}</textarea></div>`).join('');
  vData={};VT[vTpl].f.forEach(([k,,d])=>vData[k]=d);
- $$('#vFields textarea').forEach(t=>t.oninput=()=>{vData[t.dataset.vk]=t.value;drawVideoAt(vT)});vT=0;drawVideoAt(0)}
+ $$('#vFields textarea').forEach(t=>t.oninput=()=>{vData[t.dataset.vk]=t.value;drawVideoAt(vT)});vT=vTpl==='rooms'?6.5:vTpl==='ayah'?Math.min(vDur()-4,6):7.5;drawVideoAt(vT)}
 $('#vTpls').onclick=e=>{const b=e.target.closest('button');if(!b)return;vStop();vTpl=b.dataset.k;renderVTpls()};
 function txt(c,text,x,y,font,color,a,dy=30,lh,hi){if(a<=0)return;c.save();c.globalAlpha=a;const f=font;const L=lh||parseInt(f.match(/(\d+)px/)[1])*1.5;
  drawRich(c,text,{x,y:y+(1-a)*dy,maxW:920,font:f,lh:L,color,hi:hi||BRAND.em,align:'center',valign:'top'});c.restore()}
@@ -496,6 +496,7 @@ function drawVideoAt(t){const c=vctx,D=vData;c.fillStyle=BRAND.bg;c.fillRect(0,0
  }
  $('#vTime').textContent=t.toFixed(1)+' / '+vDur().toFixed(0);$('#vSeek').value=Math.round(t/vDur()*1000)}
 $('#vSeek').oninput=e=>{vStop();vT=e.target.value/1000*vDur();drawVideoAt(vT)};
+function vResetPoster(){if(!vPlaying)drawVideoAt(vT)}
 function vStop(){vPlaying=false;cancelAnimationFrame(vRaf);$('#vPlay').innerHTML='<svg><use href="#i-play"/></svg>شغل';if(vPrevAudio){try{vPrevAudio.pause()}catch(e){}}}
 let vMusicBuf=null,vMusicFile=null,vPrevAudio=null;
 $('#vPlay').onclick=()=>{if(vPlaying)return vStop();vPlaying=true;$('#vPlay').textContent='وگف';const start=performance.now()-vT*1000;
@@ -623,7 +624,7 @@ function drawClipFrame(clip){const c=yctx,W=1080,H=1920;clip=clip||yClips[yCur]|
  if(yv.readyState>=2&&yv.videoWidth){const vw=yv.videoWidth,vh=yv.videoHeight;
   if(getFit()==='fill'){const r=Math.max(W/vw,H/vh);c.save();c.filter=yFilterStr();c.drawImage(yv,(W-vw*r)/2,(H-vh*r)/2,vw*r,vh*r);c.restore();const g=c.createLinearGradient(0,H*.55,0,H);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.75)');c.fillStyle=g;c.fillRect(0,0,W,H);const g2=c.createLinearGradient(0,0,0,H*.3);g2.addColorStop(0,'rgba(0,0,0,.6)');g2.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g2;c.fillRect(0,0,W,H*.3)}
   else{const r=W/vw,h=vh*r,y=(H-h)/2-60;c.save();c.filter='blur(40px) brightness(.45)';const rb=Math.max(W/vw,H/vh)*1.1;c.drawImage(yv,(W-vw*rb)/2,(H-vh*rb)/2,vw*rb,vh*rb);c.restore();c.fillStyle='rgba(10,12,11,.45)';c.fillRect(0,0,W,H);c.save();c.filter=yFilterStr();c.drawImage(yv,0,y,W,h);c.restore()}}
- else{c.fillStyle=BRAND.bg2;c.fillRect(0,0,W,H);drawRich(c,'هنا يطلع الفيديو',{x:W/2,y:900,maxW:900,font:'300 52px Alexandria',lh:70,color:BRAND.dim,align:'center'})}
+ else{const cs=getComputedStyle(document.documentElement);c.fillStyle=cs.getPropertyValue('--panel2').trim()||BRAND.bg2;c.fillRect(0,0,W,H);c.save();c.globalAlpha=.35;drawLogo(c,W/2,760,260,cs.getPropertyValue('--accent').trim()||BRAND.em);c.restore();drawRich(c,'جيب البودكاست واختار مقطع\nحتى يطلع هنا شكله النهائي',{x:W/2,y:960,maxW:900,font:'300 52px Alexandria',lh:76,color:cs.getPropertyValue('--dim').trim()||BRAND.dim,align:'center'})}
  yOverlays(c,W,H);
  // logo + title
  yLogo(c,W,H);
@@ -667,6 +668,6 @@ if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceW
  if(location.protocol==='https:'){setInterval(chk,60000);document.addEventListener('visibilitychange',()=>document.visibilityState==='visible'&&chk())}})();
 </script>
 <script src="scenes.js?v=2026.12.11-7"></script>
-<script src="editor.js?v=2026.12.11-7"></script>
+<script src="editor.js?v=2026.12.11-9"></script>
 </body>
 </html>
